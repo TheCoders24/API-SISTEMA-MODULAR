@@ -5,7 +5,7 @@ from ...infrastructure.proveedores_repository import ProveedoresRepository
 from ...domain.schemas import ProveedorCreate,ProveedorUpdate,ProveedorOut
 from ....database.session import get_db
 from typing import List, Optional
-from pydantic import BaseModel, EmailStr, Field
+from pydantic import BaseModel, ConfigDict, EmailStr, Field
 from datetime import datetime
 
 # Configuración del router
@@ -32,8 +32,7 @@ class ProveedoresOut(ProveedoresBase):
     fecha_creacion: Optional[datetime] = None
     fecha_actualizacion: Optional[datetime] = None
     
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
 # Dependencia para el servicio
 async def get_proveedores_service(session: AsyncSession = Depends(get_db)) -> ProveedoresService:
@@ -68,7 +67,7 @@ async def listar_proveedores(
     except Exception as e:
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Error al obtener proveedores: {str(e)}"
+            detail="Error al obtener proveedores"
         )
 
 #endpoint obtener_proveedor_por_id
@@ -98,7 +97,7 @@ async def obtener_proveedor(
     except Exception as e:
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Error al obtener el proveedor: {str(e)}"
+            detail="Error al obtener el proveedor"
         )
 
 #endpoint crear_proveedor
@@ -129,7 +128,7 @@ async def crear_proveedor(
     except Exception as e:
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Error al crear el proveedor: {str(e)}"
+            detail="Error al crear el proveedor"
         )
 
 #endpoint actualizar_proveedor
@@ -153,7 +152,7 @@ async def actualizar_proveedor(
     except Exception as e:
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Error al actualizar el proveedor: {str(e)}"
+            detail="Error al actualizar el proveedor"
         )
 
 #endpoint eliminar_proveedor
@@ -179,7 +178,7 @@ async def eliminar_proveedor(
     except Exception as e:
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Error al eliminar el proveedor: {str(e)}"
+            detail="Error al eliminar el proveedor"
         )
 
 #endpoint buscar_proveedores_por_nombre
@@ -209,5 +208,5 @@ async def buscar_proveedores(
     except Exception as e:
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Error al buscar proveedores: {str(e)}"
+            detail="Error al buscar proveedores"
         )

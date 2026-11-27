@@ -22,9 +22,28 @@ class ProductRepository:
     async def create(self, data: dict):
         result = await self.db.execute(
             sa.text("""
+                SET NOCOUNT ON;
+
+                DECLARE @Inserted TABLE (
+                    id                  INT,
+                    nombre              NVARCHAR(100),
+                    descripcion         NVARCHAR(MAX),
+                    precio              DECIMAL(10,2),
+                    stock               INT,
+                    categoria_id        INT,
+                    proveedor_id        INT,
+                    fecha_creacion      DATETIME2(0),
+                    fecha_actualizacion DATETIME2(0)
+                );
+
                 INSERT INTO productos (nombre, descripcion, precio, stock, categoria_id, proveedor_id)
-                VALUES (:nombre, :descripcion, :precio, :stock, :categoria_id, :proveedor_id)
-                RETURNING *
+                OUTPUT INSERTED.id, INSERTED.nombre, INSERTED.descripcion, INSERTED.precio,
+                       INSERTED.stock, INSERTED.categoria_id, INSERTED.proveedor_id,
+                       INSERTED.fecha_creacion, INSERTED.fecha_actualizacion
+                INTO @Inserted
+                VALUES (:nombre, :descripcion, :precio, :stock, :categoria_id, :proveedor_id);
+
+                SELECT * FROM @Inserted;
             """),
             data
         )
@@ -58,9 +77,15 @@ class ProductRepository:
             # Construir la consulta UPDATE dinámicamente
             set_clauses = []
             params = {"product_id": product_id}
-            
+
+            # Whitelist: solo columnas permitidas.
+            allowed_fields = {
+                "nombre", "descripcion", "precio", "stock",
+                "categoria_id", "proveedor_id",
+            }
+
             for key, value in data.items():
-                if value is not None:  # Solo actualizar campos con valores no nulos
+                if key in allowed_fields and value is not None:
                     set_clauses.append(f"{key} = :{key}")
                     params[key] = value
             
@@ -68,10 +93,29 @@ class ProductRepository:
                 return None  # No hay campos para actualizar
                 
             query = f"""
-                UPDATE productos 
+                SET NOCOUNT ON;
+
+                DECLARE @Updated TABLE (
+                    id                  INT,
+                    nombre              NVARCHAR(100),
+                    descripcion         NVARCHAR(MAX),
+                    precio              DECIMAL(10,2),
+                    stock               INT,
+                    categoria_id        INT,
+                    proveedor_id        INT,
+                    fecha_creacion      DATETIME2(0),
+                    fecha_actualizacion DATETIME2(0)
+                );
+
+                UPDATE productos
                 SET {', '.join(set_clauses)}
-                WHERE id = :product_id
-                RETURNING *
+                OUTPUT INSERTED.id, INSERTED.nombre, INSERTED.descripcion, INSERTED.precio,
+                       INSERTED.stock, INSERTED.categoria_id, INSERTED.proveedor_id,
+                       INSERTED.fecha_creacion, INSERTED.fecha_actualizacion
+                INTO @Updated
+                WHERE id = :product_id;
+
+                SELECT * FROM @Updated;
             """
             
             result = await self.db.execute(sa.text(query), params)

@@ -1,5 +1,5 @@
 from abc import ABC, abstractmethod
-from typing import List, Optional
+from typing import Any, Dict, List, Optional
 from datetime import datetime
 from .entities import Venta, EstadisticasVentas, ProductoVenta
 
@@ -14,6 +14,16 @@ class VentaRepository(ABC):
     
     @abstractmethod
     def save(self, venta: Venta) -> Venta:
+        pass
+
+    @abstractmethod
+    def crear_venta_atomica(
+        self, detalles: List[Dict[str, Any]], usuario_id: Optional[int] = None
+    ) -> Optional[Venta]:
+        pass
+
+    @abstractmethod
+    def eliminar_venta_atomica(self, venta_id: int) -> bool:
         pass
     
     @abstractmethod

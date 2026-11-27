@@ -1,6 +1,10 @@
 # C:\Users\ALEXIS\Desktop\API-SISTEMA-MODULAR\observability_logs\application\alerts.py
 
+import logging
+
 from typing import List, Any, Callable
+
+logger = logging.getLogger(__name__)
 from datetime import datetime, timedelta
 from collections import defaultdict
 from dataclasses import dataclass
@@ -105,31 +109,42 @@ class SecurityAlertService:
         
         return any(len(actions) >= 3 for actions in user_failures.values())
     
-    def analyze_and_alert(self, timeframe_minutes: int = 5) -> List[SecurityAlertTriggered]:
-        """Analiza logs recientes y muestra alertas en consola"""
+    async def analyze_and_alert(self, timeframe_minutes: int = 5) -> List[SecurityAlertTriggered]:
+        """Analiza logs recientes, imprime y persiste cada alerta en SQL Server."""
         cutoff = datetime.utcnow() - timedelta(minutes=timeframe_minutes)
-        recent_logs = self.log_repo.get_since(cutoff)
-        
+        recent_logs = await self.log_repo.get_since(cutoff)
+
         alerts_triggered = []
-        
+
         for rule in self.rules:
             if rule.condition(recent_logs):
+                metadata = {
+                    "rule": rule.name,
+                    "description": rule.description,
+                    "timeframe": f"{timeframe_minutes}min",
+                    "total_logs_analyzed": len(recent_logs),
+                }
                 alert = SecurityAlertTriggered(
                     alert_type=rule.name,
                     severity=rule.severity,
                     log_entries=recent_logs[:5],  # Solo primeros 5 para no saturar
-                    metadata={
-                        "rule": rule.name,
-                        "description": rule.description,
-                        "timeframe": f"{timeframe_minutes}min",
-                        "total_logs_analyzed": len(recent_logs)
-                    }
+                    metadata=metadata,
                 )
                 alerts_triggered.append(alert)
-                
-                # 🖥️ SOLO CONSOLA - SIN SLACK, SIN EMAIL
-                print(f"\n🚨 ALERTA [{rule.severity}]: {rule.name}")
-                print(f"   📝 {rule.description}")
-                print(f"   ⏱️  {timeframe_minutes}min - {len(recent_logs)} logs analizados")
-        
+
+                # Persistida en dbo.security_alerts y registrada en logs.
+                logger.warning(
+                    "ALERTA [%s]: %s | %s | %s min, %s logs",
+                    rule.severity, rule.name, rule.description,
+                    timeframe_minutes, len(recent_logs),
+                )
+
+                await self.log_repo.save_alert({
+                    "alert_type": rule.name,
+                    "severity": rule.severity,
+                    "description": rule.description,
+                    "metadata": metadata,
+                    "is_resolved": False,
+                })
+
         return alerts_triggered

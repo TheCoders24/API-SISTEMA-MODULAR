@@ -92,7 +92,7 @@ async def crear_categoria(
     except ValueError as e:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail=str(e)
+            detail="Error interno"
         )
     except Exception as e:
         logger.error(f"Error al crear categoría: {str(e)}")

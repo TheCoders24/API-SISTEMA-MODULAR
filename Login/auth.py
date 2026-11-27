@@ -203,7 +203,8 @@ async def validate_token_payload(payload: dict) -> dict:
 # DEPENDENCIAS DE AUTENTICACIÓN
 # -------------------------------------------------
 async def get_current_user(
-    token: Annotated[str, Depends(oauth2_scheme)]
+    token: Annotated[str, Depends(oauth2_scheme)],
+    db: Annotated[AsyncSession, Depends(get_db)],
 ) -> dict:
     try:
         payload = jwt.decode(
@@ -213,6 +214,23 @@ async def get_current_user(
             audience=JWT_AUDIENCE,
             issuer=JWT_ISSUER
         )
+
+        # El jti permite revocar tokens (logout / refresh) desde SQL Server.
+        jti = payload.get("jti")
+        if jti:
+            revocado = await db.execute(
+                sa.text(
+                    "SELECT 1 FROM dbo.token_revocations WHERE jti = :jti"
+                ),
+                {"jti": jti},
+            )
+            if revocado.first():
+                raise HTTPException(
+                    status_code=status.HTTP_401_UNAUTHORIZED,
+                    detail="Token revocado",
+                    headers={"WWW-Authenticate": "Bearer"},
+                )
+
         return await validate_token_payload(payload)
 
     except JWTError as e:

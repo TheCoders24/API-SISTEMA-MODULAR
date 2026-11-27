@@ -1,241 +1,277 @@
-import random
+"""Métricas de reportes calculadas desde SQL Server (sin datos random)."""
+
 from datetime import datetime, timedelta
-from typing import List, Dict, Any, Optional
-import asyncio
+from typing import Any, Dict, List, Optional
+
+import sqlalchemy as sa
+
+from ....database.session import async_session
 from ...domain.entities.metricas import (
-    Dashboard, MetricaResumen, MetricaDetalle, Grafico, KPI, Insight,
-    MetricasRealtime, DatoHistorico, Periodo, Tendencia
+    Dashboard,
+    MetricaResumen,
+    MetricaDetalle,
+    Grafico,
+    SerieGrafico,
+    KPI,
+    Insight,
+    MetricasRealtime,
+    DatoHistorico,
+    Periodo,
+    Tendencia,
 )
 from ...domain.repositories.metricas_repository import MetricasRepository
 
+_DIAS = {
+    Periodo.DIARIO: 1,
+    Periodo.SEMANAL: 7,
+    Periodo.MENSUAL: 30,
+    Periodo.ANUAL: 365,
+}
+
+
 class MetricasRepositoryImpl(MetricasRepository):
-    def __init__(self):
-        self.colores = ["blue", "green", "purple", "orange", "red", "yellow", "indigo", "pink"]
-        self.iconos = ["dollar-sign", "users", "trending-up", "shopping-cart", "credit-card", "repeat", "target"]
-    
-    async def obtener_dashboard(self, periodo: Periodo, usuario_id: Optional[str] = None) -> Dashboard:
-        """Obtener dashboard de métricas"""
-        await asyncio.sleep(0.1)
-        
-        # Generar métricas de resumen
-        metricas_resumen = [
-            MetricaResumen(
-                id="ventas_totales",
-                nombre="Ventas Totales",
-                valor=f"${random.randint(100000, 200000):,}",
-                cambio=f"+{random.randint(5, 20)}.{random.randint(0, 9)}%",
-                tendencia=random.choice(list(Tendencia)),
-                icono="dollar-sign",
-                color="blue",
-                categoria="finanzas"
-            ),
-            MetricaResumen(
-                id="usuarios_activos",
-                nombre="Usuarios Activos",
-                valor=f"{random.randint(3000, 5000):,}",
-                cambio=f"+{random.randint(2, 10)}.{random.randint(0, 9)}%",
-                tendencia=Tendencia.ASCENDENTE,
-                icono="users",
-                color="green",
-                categoria="usuarios"
-            ),
-            MetricaResumen(
-                id="tasa_conversion",
-                nombre="Tasa de Conversión",
-                valor=f"{random.uniform(3.5, 6.5):.1f}%",
-                cambio=f"+{random.uniform(0.5, 2.5):.1f}%",
-                tendencia=random.choice([Tendencia.ASCENDENTE, Tendencia.DESCENDENTE, Tendencia.ESTABLE]),
-                icono="trending-up",
-                color="purple",
-                categoria="marketing"
-            ),
-            MetricaResumen(
-                id="pedidos_totales",
-                nombre="Pedidos Totales",
-                valor=f"{random.randint(1000, 2000):,}",
-                cambio=f"{random.choice(['+', '-'])}{random.randint(1, 5)}.{random.randint(0, 9)}%",
-                tendencia=random.choice([Tendencia.ASCENDENTE, Tendencia.DESCENDENTE]),
-                icono="shopping-cart",
-                color="orange",
-                categoria="operaciones"
-            )
+    async def _todos(self, sql: str, params: Optional[Dict[str, Any]] = None) -> List[Dict[str, Any]]:
+        async with async_session() as session:
+            result = await session.execute(sa.text(sql), params or {})
+            return [dict(row) for row in result.mappings()]
+
+    async def _uno(self, sql: str, params: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+        filas = await self._todos(sql, params)
+        return filas[0] if filas else {}
+
+    @staticmethod
+    def _tendencia(actual: float, anterior: float) -> Tendencia:
+        if anterior == 0:
+            return Tendencia.ESTABLE if actual == 0 else Tendencia.ASCENDENTE
+        if actual > anterior * 1.02:
+            return Tendencia.ASCENDENTE
+        if actual < anterior * 0.98:
+            return Tendencia.DESCENDENTE
+        return Tendencia.ESTABLE
+
+    @staticmethod
+    def _cambio(actual: float, anterior: float) -> str:
+        if anterior == 0:
+            return "Nuevo" if actual else "0%"
+        return f"{((actual - anterior) / abs(anterior)) * 100:+.1f}%"
+
+    async def obtener_dashboard(
+        self, periodo: Periodo, usuario_id: Optional[str] = None
+    ) -> Dashboard:
+        dias = _DIAS.get(periodo, 30)
+        hasta = datetime.utcnow()
+        desde = hasta - timedelta(days=dias)
+        antes = desde - timedelta(days=dias)
+
+        i = await self._uno(
+            """
+            SELECT
+                (SELECT COUNT(*) FROM dbo.ventas WHERE fecha >= :desde AND fecha < :hasta) AS ventas,
+                (SELECT COUNT(*) FROM dbo.ventas WHERE fecha >= :antes AND fecha < :desde) AS ventas_ant,
+                (SELECT ISNULL(SUM(total),0) FROM dbo.ventas WHERE fecha >= :desde AND fecha < :hasta) AS ingresos,
+                (SELECT ISNULL(SUM(total),0) FROM dbo.ventas WHERE fecha >= :antes AND fecha < :desde) AS ingresos_ant,
+                (SELECT COUNT(*) FROM dbo.usuarios WHERE is_active = 1) AS usuarios,
+                (SELECT COUNT(*) FROM dbo.pedidos_proveedores) AS pedidos,
+                (SELECT COUNT(*) FROM dbo.productos WHERE stock < 10) AS stock_bajo
+            """,
+            {"desde": desde, "hasta": hasta, "antes": antes},
+        )
+        ventas = float(i.get("ventas") or 0)
+        ventas_ant = float(i.get("ventas_ant") or 0)
+        ingresos = float(i.get("ingresos") or 0)
+        ingresos_ant = float(i.get("ingresos_ant") or 0)
+        usuarios = float(i.get("usuarios") or 0)
+        pedidos = float(i.get("pedidos") or 0)
+        stock_bajo = float(i.get("stock_bajo") or 0)
+
+        resumen = [
+            MetricaResumen("ventas_totales", "Ventas Totales", f"${ingresos:,.2f}",
+                           self._cambio(ingresos, ingresos_ant),
+                           self._tendencia(ingresos, ingresos_ant), "dollar-sign", "blue", "finanzas"),
+            MetricaResumen("usuarios_activos", "Usuarios Activos", f"{int(usuarios):,}",
+                           "Actual", Tendencia.ESTABLE, "users", "green", "usuarios"),
+            MetricaResumen("pedidos_totales", "Pedidos Totales", f"{int(pedidos):,}",
+                           "Actual", Tendencia.ESTABLE, "shopping-cart", "orange", "operaciones"),
+            MetricaResumen("stock_bajo", "Stock Bajo", f"{int(stock_bajo):,}",
+                           "Actual", Tendencia.ESTABLE, "alert-triangle", "red", "inventario"),
         ]
-        
-        # Métricas detalladas
-        metricas_detalle = [
-            MetricaDetalle(
-                id="ventas_totales",
-                nombre="Ventas Totales",
-                valor_actual=random.uniform(100000, 200000),
-                cambio_porcentual=random.uniform(5, 20),
-                unidad="USD",
-                meta=200000,
-                progreso_meta=random.uniform(60, 95)
-            ),
-            MetricaDetalle(
-                id="usuarios_activos",
-                nombre="Usuarios Activos",
-                valor_actual=random.uniform(3000, 5000),
-                cambio_porcentual=random.uniform(2, 10),
-                unidad="usuarios",
-                meta=5000,
-                progreso_meta=random.uniform(60, 95)
-            )
+
+        detalle = [
+            MetricaDetalle("ventas_totales", "Ventas Totales", ingresos,
+                           ((ingresos - ingresos_ant) / abs(ingresos_ant) * 100) if ingresos_ant else 0,
+                           "USD", max(ingresos_ant * 1.1, 1),
+                           min(ingresos / max(ingresos_ant * 1.1, 1), 1) * 100),
+            MetricaDetalle("pedidos_totales", "Pedidos Totales", ventas,
+                           ((ventas - ventas_ant) / abs(ventas_ant) * 100) if ventas_ant else 0,
+                           "pedidos", max(ventas_ant * 1.1, 1),
+                           min(ventas / max(ventas_ant * 1.1, 1), 1) * 100),
         ]
-        
-        # Generar gráficos basados en el período
-        if periodo == Periodo.MENSUAL:
-            dias = 30
-            titulo_ventas = "Ventas Diarias - Últimos 30 días"
-        elif periodo == Periodo.SEMANAL:
-            dias = 7
-            titulo_ventas = "Ventas Diarias - Última semana"
-        elif periodo == Periodo.ANUAL:
-            dias = 12
-            titulo_ventas = "Ventas Mensuales - Último año"
-        else:
-            dias = 24
-            titulo_ventas = "Ventas por Hora - Últimas 24 horas"
-        
-        # Gráfico de ventas
-        datos_actual = [random.uniform(3000, 5000) for _ in range(dias)]
-        datos_anterior = [random.uniform(2500, 4000) for _ in range(dias)]
-        
+
+        serie = await self._todos(
+            """
+            SELECT CAST(fecha AS DATE) AS dia, COUNT(*) AS ventas,
+                   ISNULL(SUM(total),0) AS ingresos
+            FROM dbo.ventas
+            WHERE fecha >= DATEADD(DAY, -:dias, SYSDATETIME())
+            GROUP BY CAST(fecha AS DATE)
+            ORDER BY dia
+            """,
+            {"dias": dias},
+        )
         grafico_ventas = Grafico(
             id="grafico_ventas",
-            titulo=titulo_ventas,
+            titulo=f"Ventas diarias - últimos {dias} días",
             tipo="linea",
             series=[
-                {
-                    "nombre": "2024",
-                    "datos": [{"x": f"Día {i+1}" if dias > 7 else f"Hora {i+1}", 
-                              "y": datos_actual[i], 
-                              "etiqueta": f"${datos_actual[i]:,.0f}"} 
-                             for i in range(dias)],
-                    "color": "#3B82F6"
-                },
-                {
-                    "nombre": "2023",
-                    "datos": [{"x": f"Día {i+1}" if dias > 7 else f"Hora {i+1}", 
-                              "y": datos_anterior[i], 
-                              "etiqueta": f"${datos_anterior[i]:,.0f}"} 
-                             for i in range(dias)],
-                    "color": "#10B981"
-                }
-            ]
+                SerieGrafico(
+                    nombre="Ingresos",
+                    datos=[{"x": str(r["dia"]), "y": float(r["ingresos"])} for r in serie],
+                    color="#3B82F6",
+                )
+            ],
         )
-        
-        # Gráfico de categorías
-        categorias = ["Electrónica", "Ropa", "Hogar", "Alimentos", "Deportes"]
-        valores = [35, 25, 20, 12, 8]
-        
+
+        categorias = await self._todos(
+            """
+            SELECT ISNULL(c.nombre, N'Sin categoría') AS categoria,
+                   ISNULL(SUM(dv.cantidad * dv.precio),0) AS ingresos
+            FROM dbo.detalle_ventas dv
+            INNER JOIN dbo.productos p ON dv.producto_id = p.id
+            LEFT JOIN dbo.categorias c ON p.categoria_id = c.id
+            GROUP BY ISNULL(c.nombre, N'Sin categoría')
+            ORDER BY ingresos DESC
+            """
+        )
         grafico_categorias = Grafico(
             id="grafico_categorias",
-            titulo="Ventas por Categoría",
+            titulo="Ingresos por categoría",
             tipo="pastel",
             series=[
-                {
-                    "nombre": "Ventas",
-                    "datos": [
-                        {"x": categorias[i], "y": valores[i], "etiqueta": f"{valores[i]}%"}
-                        for i in range(len(categorias))
+                SerieGrafico(
+                    nombre="Ingresos",
+                    datos=[
+                        {"x": r["categoria"], "y": float(r["ingresos"]),
+                         "etiqueta": r["categoria"]}
+                        for r in categorias
                     ],
-                    "color": "#8B5CF6"
-                }
-            ]
+                    color="#8B5CF6",
+                )
+            ],
         )
-        
-        # KPIs
+
         kpis = [
-            KPI(
-                id="kpi_ventas",
-                nombre="Ventas por Usuario",
-                valor=32.45,
-                unidad="USD",
-                objetivo=35.0,
-                progreso=92.7,
-                estado="bueno"
-            ),
-            KPI(
-                id="kpi_conversion",
-                nombre="Tasa Conversión Objetivo",
-                valor=4.8,
-                unidad="%",
-                objetivo=5.0,
-                progreso=96.0,
-                estado="excelente"
-            )
+            KPI("kpi_ventas", "Ventas por usuario", float(ventas / max(usuarios, 1)),
+                "USD", 35.0,
+                min((ventas / max(usuarios, 1)) / 35.0, 1) * 100, "bueno"),
         ]
-        
-        # Insights
-        analisis_insights = [
-            Insight(
-                tipo="positivo",
-                titulo="Crecimiento Sostenido",
-                descripcion="Las ventas muestran crecimiento constante del 12.5%",
-                impacto="alto"
-            ),
-            Insight(
-                tipo="advertencia",
-                titulo="Disminución en Pedidos",
-                descripcion="Los pedidos han disminuido un 2.1%",
-                impacto="medio"
+        insights = []
+        if stock_bajo:
+            insights.append(
+                Insight("advertencia", "Stock bajo",
+                        f"{int(stock_bajo)} productos requieren reposición", "medio")
             )
-        ]
-        
+        if ingresos >= ingresos_ant and ingresos_ant:
+            insights.append(
+                Insight("positivo", "Crecimiento",
+                        f"Ingresos {self._cambio(ingresos, ingresos_ant)} vs periodo anterior", "alto")
+            )
+
         return Dashboard(
             id="dashboard_principal",
             nombre="Dashboard Principal",
-            metricas_resumen=metricas_resumen,
-            metricas_detalle=metricas_detalle,
+            metricas_resumen=resumen,
+            metricas_detalle=detalle,
             graficos=[grafico_ventas, grafico_categorias],
             kpis=kpis,
-            fecha_actualizacion=datetime.now(),
-            analisis_insights=analisis_insights
+            fecha_actualizacion=datetime.utcnow(),
+            analisis_insights=insights,
         )
-    
+
     async def obtener_metricas_realtime(self) -> MetricasRealtime:
-        """Obtener métricas en tiempo real"""
-        await asyncio.sleep(0.05)
-        return MetricasRealtime(
-            usuarios_conectados=random.randint(100, 500),
-            pedidos_pendientes=random.randint(5, 50),
-            tickets_soporte=random.randint(1, 20),
-            tiempo_respuesta=random.uniform(0.5, 3.0),
-            timestamp=datetime.now()
+        fila = await self._uno(
+            """
+            SELECT
+                (SELECT COUNT(*) FROM dbo.user_sessions WHERE is_active = 1) AS conectados,
+                (SELECT COUNT(*) FROM dbo.pedidos_proveedores WHERE fecha_entrega IS NULL) AS pendientes,
+                (SELECT COUNT(*) FROM dbo.suspicious_logs
+                  WHERE created_at >= CAST(SYSDATETIME() AS DATE)) AS incidentes
+            """
         )
-    
-    async def obtener_metricas_historicas(self, metrica_id: str, dias: int = 7) -> List[DatoHistorico]:
-        """Obtener datos históricos de una métrica"""
-        await asyncio.sleep(0.1)
-        
-        datos = []
-        fecha_actual = datetime.now()
-        
-        for i in range(dias):
-            fecha = fecha_actual - timedelta(days=dias - i - 1)
-            datos.append(DatoHistorico(
-                fecha=fecha.strftime("%Y-%m-%d"),
-                valor=random.uniform(1000, 5000),
-                cambio=random.uniform(-5, 10),
-                meta=4000 if i % 2 == 0 else 4500
-            ))
-        
-        return datos
-    
-    async def crear_kpi_config(self, nombre: str, metrica_id: str, objetivo: float, unidad: str) -> Dict[str, Any]:
-        """Crear configuración de KPI"""
-        await asyncio.sleep(0.1)
-        return {
-            "id": f"kpi_{random.randint(1000, 9999)}",
-            "nombre": nombre,
-            "metrica_id": metrica_id,
-            "objetivo": objetivo,
-            "unidad": unidad,
-            "created_at": datetime.now().isoformat()
-        }
-    
-    async def guardar_metrica_historica(self, metrica_id: str, valor: float, 
-                                       cambio: float = 0.0, meta: Optional[float] = None):
-        """Guardar métrica histórica"""
-        pass
+        return MetricasRealtime(
+            usuarios_conectados=int(fila.get("conectados") or 0),
+            pedidos_pendientes=int(fila.get("pendientes") or 0),
+            tickets_soporte=int(fila.get("incidentes") or 0),
+            tiempo_respuesta=0.0,
+            timestamp=datetime.utcnow(),
+        )
+
+    async def obtener_metricas_historicas(
+        self, metrica_id: str, dias: int = 7
+    ) -> List[DatoHistorico]:
+        columna = "SUM(total)" if "ingreso" in metrica_id.lower() else "COUNT(*)"
+        filas = await self._todos(
+            f"""
+            SELECT CAST(fecha AS DATE) AS dia, {columna} AS valor
+            FROM dbo.ventas
+            WHERE fecha >= DATEADD(DAY, -:dias, SYSDATETIME())
+            GROUP BY CAST(fecha AS DATE)
+            ORDER BY dia
+            """,
+            {"dias": dias},
+        )
+        valores = [float(r["valor"] or 0) for r in filas]
+        resultado = []
+        for idx, r in enumerate(filas):
+            valor = float(r["valor"] or 0)
+            anterior = valores[idx - 1] if idx else valor
+            resultado.append(
+                DatoHistorico(
+                    fecha=str(r["dia"]),
+                    valor=valor,
+                    cambio=((valor - anterior) / abs(anterior) * 100) if anterior else 0,
+                    meta=None,
+                )
+            )
+        return resultado
+
+    async def crear_kpi_config(
+        self, nombre: str, metrica_id: str, objetivo: float, unidad: str
+    ) -> Dict[str, Any]:
+        clave = f"kpi_{metrica_id}_{nombre}"
+        async with async_session() as session:
+            await session.execute(
+                sa.text(
+                    """
+                    MERGE dbo.configuraciones AS t
+                    USING (SELECT :clave AS clave) AS s ON t.clave = s.clave
+                    WHEN MATCHED THEN UPDATE SET valor = :valor
+                    WHEN NOT MATCHED THEN INSERT (clave, valor, descripcion)
+                        VALUES (:clave, :valor, :descripcion);
+                    """
+                ),
+                {"clave": clave, "valor": str(objetivo),
+                 "descripcion": f"{nombre} ({unidad})"},
+            )
+            await session.commit()
+        return {"id": clave, "nombre": nombre, "metrica_id": metrica_id,
+                "objetivo": objetivo, "unidad": unidad,
+                "created_at": datetime.utcnow().isoformat()}
+
+    async def guardar_metrica_historica(
+        self,
+        metrica_id: str,
+        valor: float,
+        cambio: float = 0.0,
+        meta: Optional[float] = None,
+    ) -> None:
+        async with async_session() as session:
+            await session.execute(
+                sa.text(
+                    """
+                    INSERT INTO dbo.metricas (tipo_metrica, valor, fecha)
+                    VALUES (:tipo, :valor, SYSDATETIME())
+                    """
+                ),
+                {"tipo": metrica_id, "valor": f"{valor}|{cambio}|{meta or ''}"},
+            )
+            await session.commit()

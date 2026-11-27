@@ -1,4 +1,7 @@
 
+> ⚠️ **Documento histórico (PostgreSQL).** La implementación vigente para
+> SQL Server está en `database/sqlserver/` (scripts `00` a `99`).
+
 ### **Mejoras Implementadas:**
 - ✅ Índices para optimización
 - ✅ Triggers para automatización de stock

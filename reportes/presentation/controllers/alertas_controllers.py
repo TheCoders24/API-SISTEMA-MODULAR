@@ -33,7 +33,7 @@ async def obtener_alertas_activas(
         logger.error(f"Error al obtener alertas: {str(e)}")
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Error al cargar alertas: {str(e)}"
+            detail="Error al cargar alertas"
         )
 
 @router.post("/")
@@ -67,7 +67,7 @@ async def crear_alerta(
         logger.error(f"Error al crear alerta: {str(e)}")
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Error al crear alerta: {str(e)}"
+            detail="Error al crear alerta"
         )
 
 @router.get("/estadisticas")
@@ -87,7 +87,7 @@ async def obtener_estadisticas(
         logger.error(f"Error al obtener estadísticas: {str(e)}")
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Error al cargar estadísticas: {str(e)}"
+            detail="Error al cargar estadísticas"
         )
 
 @router.put("/{alerta_id}/resolver")
@@ -108,11 +108,11 @@ async def resolver_alerta(
     except ValueError as e:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
-            detail=str(e)
+            detail="Error interno"
         )
     except Exception as e:
         logger.error(f"Error al resolver alerta: {str(e)}")
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Error al resolver alerta: {str(e)}"
+            detail="Error al resolver alerta"
         )

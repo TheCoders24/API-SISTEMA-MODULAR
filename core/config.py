@@ -1,8 +1,6 @@
-from pydantic_settings import BaseSettings
-from pydantic import PostgresDsn
+from pydantic_settings import BaseSettings, SettingsConfigDict
 from typing import List, Optional
 import secrets
-import json
 
 class Settings(BaseSettings):
     # Base
@@ -18,8 +16,8 @@ class Settings(BaseSettings):
     DEV_TOKEN_LIFETIME: Optional[int] = None
     REFRESH_TOKEN_EXPIRE_DAYS: int = 7
 
-    # Database
-    DATABASE_URL: Optional[PostgresDsn] = None
+    # Database (SQL Server: mssql+aioodbc://...)
+    DATABASE_URL: Optional[str] = None
     SQLALCHEMY_DATABASE_URL: Optional[str] = None
     MONGODB_URL_DATABASE: Optional[str] = None
     MONGO_URI_APIKEYS: Optional[str] = None
@@ -37,19 +35,11 @@ class Settings(BaseSettings):
     # Rate Limiting
     RATE_LIMIT_PER_MINUTE: int = 60
 
-    class Config:
-        env_file = ".env"
-        case_sensitive = True
-        
-        # 🔥 **ESTA ES LA LÍNEA QUE FALTA - SOLUCIÓN DEFINITIVA**
-        extra = "ignore"  # ← ¡SOLO ESTO!
-        
-        @classmethod
-        def customise_sources(cls, init_settings, env_settings, file_secret_settings):
-            def parse_env_settings(settings):
-                if 'CORS_ORIGINS' in settings:
-                    settings['CORS_ORIGINS'] = json.loads(settings['CORS_ORIGINS'])
-                return settings
-            return (init_settings, parse_env_settings, file_secret_settings)
+    model_config = SettingsConfigDict(
+        env_file=".env",
+        case_sensitive=True,
+        extra="ignore",
+    )
+
 
 settings = Settings()

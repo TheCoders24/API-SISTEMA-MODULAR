@@ -1,3 +1,6 @@
+> ⚠️ **Documento histórico (PostgreSQL).** Los triggers y procedimientos
+> vigentes para SQL Server están en `database/sqlserver/02_programmability.sql`.
+
 CREATE OR REPLACE FUNCTION fn_auditoria_productos()
 RETURNS TRIGGER AS $$
 BEGIN

@@ -1,3 +1,5 @@
+import logging
+
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.ext.asyncio import AsyncSession
 from typing import List, Optional
@@ -10,6 +12,7 @@ from ..infrastructure.repository import SQLVentaRepository, SQLProductoRepositor
 from ..domain.exception import StockInsuficienteError, ProductoNoEncontradoError, VentaNoEncontradaError
 
 router = APIRouter(prefix="/ventas", tags=["ventas"])
+logger = logging.getLogger(__name__)
 
 # CORRECCIÓN: Usar AsyncSession en lugar de Session
 async def get_venta_service(db: AsyncSession = Depends(get_db)) -> VentaService:
@@ -22,7 +25,7 @@ async def get_venta_service(db: AsyncSession = Depends(get_db)) -> VentaService:
 @router.get("/test-simple")
 async def test_simple():
     """Endpoint simple sin base de datos"""
-    print("✅ [TEST] /ventas/test-simple llamado")
+    logger.debug("/ventas/test-simple llamado")
     return {
         "status": "ok",
         "message": "Endpoint de ventas funcionando",
@@ -41,7 +44,7 @@ async def obtener_estadisticas(
     except Exception as e:
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Error al obtener estadísticas: {str(e)}"
+            detail="Error al obtener estadísticas"
         )
 
 @router.get("/fecha/rango/", response_model=List[VentaResponseDTO])
@@ -61,7 +64,7 @@ async def ventas_por_fecha(  # CORRECCIÓN: Agregar async
     except Exception as e:
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Error al obtener ventas por fecha: {str(e)}"
+            detail="Error al obtener ventas por fecha"
         )
 
 # ========== RUTA RAIZ ==========
@@ -75,34 +78,16 @@ async def listar_ventas(
     """
     Obtener lista de ventas con paginación
     """
-    print("🔍 [BACKEND] === INICIANDO LISTAR_VENTAS ===")
+    logger.debug("Listando ventas skip=%s limit=%s", skip, limit)
     try:
-        print("🔍 [BACKEND] 1. Llamando a venta_service.obtener_ventas()")
         ventas = await venta_service.obtener_ventas(skip, limit)
-        print(f"✅ [BACKEND] 2. Ventas obtenidas: {len(ventas)}")
-        
-        # Debug de la primera venta si existe - CORREGIDO para diccionarios
-        if ventas:
-            primera = ventas[0]
-            print(f"📦 [BACKEND] 3. Primera venta - ID: {primera['id']}, Total: {primera['total']}")  # ✅ Usar ['id']
-            print(f"📦 [BACKEND] 4. Detalles: {len(primera['detalles'])}")  # ✅ Usar ['detalles']
-            if primera['detalles']:
-                primer_detalle = primera['detalles'][0]
-                print(f"📦 [BACKEND] 5. Primer detalle - Producto: {primer_detalle['producto_nombre']}")  # ✅ Usar ['producto_nombre']
-        
-        print("✅ [BACKEND] 6. Retornando ventas exitosamente")
+        logger.debug("Ventas obtenidas: %s", len(ventas))
         return ventas
-        
-    except Exception as e:
-        print(f"❌ [BACKEND] ERROR en listar_ventas: {str(e)}")
-        print(f"❌ [BACKEND] Tipo de error: {type(e).__name__}")
-        import traceback
-        print(f"❌ [BACKEND] Traceback completo:")
-        traceback.print_exc()
-        
+    except Exception:
+        logger.exception("Error al listar ventas")
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Error al obtener ventas: {str(e)}"
+            detail="Error al obtener ventas",
         )
 
 @router.post("/", response_model=dict)
@@ -115,7 +100,7 @@ async def crear_venta(
     """
     try:
         venta = await venta_service.crear_venta(
-            [detalle.dict() for detalle in venta_dto.detalles],
+            [detalle.model_dump() for detalle in venta_dto.detalles],
             venta_dto.usuario_id
         )
         
@@ -134,7 +119,7 @@ async def crear_venta(
     except Exception as e:
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Error al crear venta: {str(e)}"
+            detail="Error al crear venta"
         )
 
 # ========== RUTAS CON PARÁMETROS (AL FINAL) ==========
@@ -160,7 +145,7 @@ async def obtener_venta(  # CORRECCIÓN: Agregar async
     except Exception as e:
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Error al obtener venta: {str(e)}"
+            detail="Error al obtener venta"
         )
 
 @router.delete("/{venta_id}")
@@ -185,5 +170,5 @@ async def eliminar_venta(  # CORRECCIÓN: Agregar async
     except Exception as e:
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Error al eliminar venta: {str(e)}"
+            detail="Error al eliminar venta"
         )

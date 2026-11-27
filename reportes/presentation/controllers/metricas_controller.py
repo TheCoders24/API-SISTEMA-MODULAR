@@ -30,7 +30,7 @@ async def obtener_dashboard(
         logger.error(f"Error al obtener dashboard: {str(e)}")
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Error al cargar dashboard: {str(e)}"
+            detail="Error al cargar dashboard"
         )
 
 @router.get("/realtime")
@@ -51,7 +51,7 @@ async def obtener_metricas_realtime(
         logger.error(f"Error al obtener métricas en tiempo real: {str(e)}")
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Error al cargar métricas en tiempo real: {str(e)}"
+            detail="Error al cargar métricas en tiempo real"
         )
 
 @router.get("/historico")
@@ -77,7 +77,7 @@ async def obtener_metricas_historicas(
         logger.error(f"Error al obtener datos históricos: {str(e)}")
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Error al cargar datos históricos: {str(e)}"
+            detail="Error al cargar datos históricos"
         )
 
 @router.post("/kpis")
@@ -102,5 +102,5 @@ async def crear_kpi_config(
         logger.error(f"Error al crear KPI: {str(e)}")
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Error al crear KPI: {str(e)}"
+            detail="Error al crear KPI"
         )

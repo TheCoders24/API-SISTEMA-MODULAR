@@ -1,7 +1,12 @@
 from pydantic import BaseModel, Field
 from typing import Optional, Literal, Dict, Any, List
 from enum import Enum
-from datetime import datetime
+from datetime import datetime, timezone
+
+
+def utc_now() -> datetime:
+    return datetime.now(timezone.utc).replace(tzinfo=None)
+
 
 class UserRole(str, Enum):
     USER = "user"
@@ -25,7 +30,7 @@ class UserSession(BaseModel):
 class WSMessageSchema(BaseModel):
     type: str = Field(..., description="Tipo de mensaje")
     data: Dict[str, Any] = Field(default_factory=dict)
-    timestamp: datetime = Field(default_factory=datetime.now)
+    timestamp: datetime = Field(default_factory=utc_now)
     channel: Optional[str] = None
     target_user_id: Optional[str] = None
     message_id: Optional[str] = None
@@ -53,7 +58,7 @@ class SystemHealthStatus(BaseModel):
     uptime_hours: float
     message_throughput: int
     connection_success_rate: float
-    timestamp: datetime = Field(default_factory=datetime.now)
+    timestamp: datetime = Field(default_factory=utc_now)
     details: Optional[Dict[str, Any]] = None
     warnings: Optional[List[str]] = None
     errors: Optional[List[str]] = None
@@ -64,7 +69,7 @@ class ConnectionMetrics(BaseModel):
     messages_processed: int
     messages_failed: int
     channels_created: int
-    timestamp: datetime = Field(default_factory=datetime.now)
+    timestamp: datetime = Field(default_factory=utc_now)
     period_start: datetime
     period_end: datetime
 
@@ -75,7 +80,7 @@ class ErrorReportSchema(BaseModel):
     context: Optional[Dict[str, Any]] = None
     severity: Literal["low", "medium", "high", "critical"]
     component: Optional[str] = None
-    timestamp: datetime = Field(default_factory=datetime.now)
+    timestamp: datetime = Field(default_factory=utc_now)
 
 class BroadcastRequest(BaseModel):
     message: Dict[str, Any]
@@ -89,12 +94,12 @@ class UserActivitySchema(BaseModel):
     user_id: str
     activity_type: str
     details: Dict[str, Any]
-    timestamp: datetime = Field(default_factory=datetime.now)
+    timestamp: datetime = Field(default_factory=utc_now)
     channel: Optional[str] = None
     ip_address: Optional[str] = None
 
 class HeartbeatSchema(BaseModel):
-    timestamp: datetime = Field(default_factory=datetime.now)
+    timestamp: datetime = Field(default_factory=utc_now)
     client_id: Optional[str] = None
     latency_ms: Optional[float] = None
 
@@ -102,13 +107,13 @@ class DisconnectNoticeSchema(BaseModel):
     reason: str
     code: Optional[int] = None
     reconnect_after: Optional[int] = None
-    timestamp: datetime = Field(default_factory=datetime.now)
+    timestamp: datetime = Field(default_factory=utc_now)
 
 class AdminCommandSchema(BaseModel):
     command: str
     parameters: Dict[str, Any]
     requester_id: str
-    timestamp: datetime = Field(default_factory=datetime.now)
+    timestamp: datetime = Field(default_factory=utc_now)
     requires_confirmation: bool = False
 
 class BulkOperationResult(BaseModel):
@@ -116,7 +121,7 @@ class BulkOperationResult(BaseModel):
     successful: int
     failed: int
     errors: Optional[List[Dict[str, Any]]] = None
-    timestamp: datetime = Field(default_factory=datetime.now)
+    timestamp: datetime = Field(default_factory=utc_now)
     duration_ms: float
 
 class PerformanceMetrics(BaseModel):
@@ -125,4 +130,4 @@ class PerformanceMetrics(BaseModel):
     avg_response_time_ms: float
     error_rate: float
     memory_usage_mb: float
-    timestamp: datetime = Field(default_factory=datetime.now)
+    timestamp: datetime = Field(default_factory=utc_now)

@@ -1,10 +1,27 @@
-fastapi[standard]==0.113.0
-pydantic==2.8.0
+# ============================================================
+# API Sistema Modular - dependencias (SOLO SQL Server)
+# pip install -r requirements.txt
+# ============================================================
 
-# librerias a instalar para que el proyecto funcione correctamente
-- pip install sqlalchemy asyncpg
-- pip install python-jose[cryptography]
-- pip install passlib
-- python -m pip install "pymongo[srv]"
-- pip install bcrypt
-- pip install asyncpg psycopg2-binary
+fastapi[standard]==0.113.0
+uvicorn[standard]==0.30.6
+pydantic==2.8.2
+pydantic-settings==2.4.0
+
+# SQL Server
+SQLAlchemy[asyncio]==2.0.36
+greenlet==3.0.3
+aioodbc==0.5.0
+pyodbc==5.1.0
+
+# Autenticación (una sola librería JWT: python-jose)
+python-jose[cryptography]==3.3.0
+passlib[bcrypt]==1.7.4
+bcrypt==4.0.1
+python-dotenv==1.0.1
+email-validator==2.2.0
+
+# Utilidades
+psutil==6.0.0
+pandas==2.2.2
+matplotlib==3.9.2

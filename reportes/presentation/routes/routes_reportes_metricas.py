@@ -131,7 +131,7 @@ async def obtener_dashboard(
         logger.error(f"Error al obtener dashboard: {str(e)}")
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Error al cargar dashboard: {str(e)}"
+            detail="Error al cargar dashboard"
         )
 
 @router.get("/realtime", response_model=RealtimeMetricsResponse)
@@ -148,7 +148,7 @@ async def obtener_metricas_realtime(
         logger.error(f"Error al obtener métricas en tiempo real: {str(e)}")
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Error al cargar métricas en tiempo real: {str(e)}"
+            detail="Error al cargar métricas en tiempo real"
         )
 
 @router.get("/historico")
@@ -174,7 +174,7 @@ async def obtener_metricas_historicas(
         logger.error(f"Error al obtener datos históricos: {str(e)}")
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Error al cargar datos históricos: {str(e)}"
+            detail="Error al cargar datos históricos"
         )
 
 @router.get("/resumen")
@@ -199,7 +199,7 @@ async def obtener_resumen_metricas(
         logger.error(f"Error al obtener resumen: {str(e)}")
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Error al cargar resumen: {str(e)}"
+            detail="Error al cargar resumen"
         )
 
 # =========== ENDPOINTS DE ALERTAS ===========
@@ -222,7 +222,7 @@ async def obtener_alertas_activas(
         logger.error(f"Error al obtener alertas: {str(e)}")
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Error al cargar alertas: {str(e)}"
+            detail="Error al cargar alertas"
         )
 
 @router.post("/alertas", response_model=AlertaResponse, status_code=status.HTTP_201_CREATED)
@@ -241,7 +241,7 @@ async def crear_alerta(
         logger.error(f"Error al crear alerta: {str(e)}")
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Error al crear alerta: {str(e)}"
+            detail="Error al crear alerta"
         )
 
 @router.get("/alertas/estadisticas", response_model=EstadisticasAlertasResponse)
@@ -258,7 +258,7 @@ async def obtener_estadisticas_alertas(
         logger.error(f"Error al obtener estadísticas: {str(e)}")
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Error al cargar estadísticas: {str(e)}"
+            detail="Error al cargar estadísticas"
         )
 
 @router.put("/alertas/{alerta_id}/resolver")
@@ -307,7 +307,7 @@ async def resolver_alerta(
         logger.error(f"Error al resolver alerta: {str(e)}")
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Error al resolver alerta: {str(e)}"
+            detail="Error al resolver alerta"
         )
 
 @router.get("/alertas/{alerta_id}")
@@ -338,7 +338,7 @@ async def obtener_alerta_detalle(
         logger.error(f"Error al obtener alerta: {str(e)}")
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Error al cargar alerta: {str(e)}"
+            detail="Error al cargar alerta"
         )
 
 # =========== ENDPOINTS DE CONFIGURACIÓN ===========
@@ -364,7 +364,7 @@ async def crear_kpi_config(
         logger.error(f"Error al crear KPI: {str(e)}")
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Error al crear KPI: {str(e)}"
+            detail="Error al crear KPI"
         )
 
 # Endpoint adicional para probar la conexión

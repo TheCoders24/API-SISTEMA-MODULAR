@@ -4,10 +4,12 @@ import asyncio
 from datetime import datetime
 # from infrastructure.websocket import WebSocketPublisher, SubscriptionType
 from ..infrastructure.websocket import WebSocketPublisher, SubscriptionType
+from ..infrastructure.sqlserver.repository import SQLServerLogRepository
 
 
 router = APIRouter(prefix="/ws", tags=["websocket"])
 publisher = WebSocketPublisher()
+_repository = SQLServerLogRepository()
 
 
 @router.websocket("/logs")
@@ -33,33 +35,37 @@ async def logs_websocket(
             await websocket.receive_text()
             
     except WebSocketDisconnect:
-        publisher.disconnect(websocket)
+        await publisher.disconnect(websocket)
 
 
 @router.websocket("/dashboard")
 async def dashboard_websocket(websocket: WebSocket):
-    """Dashboard completo en tiempo real (solo admin)"""
+    """Dashboard en tiempo real con estadísticas reales de SQL Server."""
     await websocket.accept()
-    
+
     try:
         while True:
-            # Stats simulados - conectar con repositorio real
-            stats = {
-                "timestamp": datetime.utcnow().isoformat(),
-                "logs_per_second": 12.5,
-                "active_alerts": 3,
-                "top_ips": ["192.168.1.100", "10.0.0.23", "172.16.0.45"],
-                "error_rate": 0.5,
-                "categories": {
-                    "auth": 45,
-                    "security": 12,
-                    "system": 78,
-                    "api": 34
+            try:
+                stats = await _repository.get_stats(1)
+                total = stats.get("total", 0)
+                payload = {
+                    "timestamp": datetime.utcnow().isoformat(),
+                    "period_days": stats.get("period_days"),
+                    "total": total,
+                    "errors": stats.get("errors", 0),
+                    "error_rate": round(stats.get("errors", 0) / total * 100, 2) if total else 0,
+                    "by_level": stats.get("by_level", {}),
+                    "by_category": stats.get("by_category", {}),
+                    "top_ips": [item["_id"] for item in stats.get("top_ips", [])],
                 }
-            }
-            
-            await websocket.send_json(stats)
+            except Exception as exc:
+                payload = {
+                    "timestamp": datetime.utcnow().isoformat(),
+                    "error": str(exc),
+                }
+
+            await websocket.send_json(payload)
             await asyncio.sleep(5)
-            
+
     except WebSocketDisconnect:
         pass

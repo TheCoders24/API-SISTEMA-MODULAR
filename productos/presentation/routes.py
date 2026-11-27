@@ -45,7 +45,7 @@ async def listar_productos(
         logger.error(f"Error al listar productos: {e}")
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Error al listar productos: {e}"
+            detail="Error al listar productos"
         )
 
 
@@ -67,7 +67,7 @@ async def crear_producto(producto: schemas.ProductoCreate):
         logger.error(f"Error al crear producto: {e}")
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Error al crear producto: {e}"
+            detail="Error al crear producto"
         )
 
 @router.get("/{producto_id}", response_model=schemas.Producto)
@@ -136,5 +136,5 @@ async def update_product(
     except Exception as e:
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Error al actualizar el producto: {str(e)}"
+            detail="Error al actualizar el producto"
         )

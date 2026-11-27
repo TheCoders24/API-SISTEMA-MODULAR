@@ -13,7 +13,7 @@ class ProveedoresRepository:
     
     async def listar_proveedores(self, skip: int = 0, limit: int = 100):
         result = await self.session.execute(
-            select(Proveedores).offset(skip).limit(limit)
+            select(Proveedores).order_by(Proveedores.id).offset(skip).limit(limit)
         )
         return result.scalars().all()
 
@@ -24,7 +24,7 @@ class ProveedoresRepository:
         return result.scalar_one_or_none()
 
     async def crear(self, proveedor_data):
-        proveedor = Proveedores(**proveedor_data.dict())
+        proveedor = Proveedores(**proveedor_data.model_dump())
         self.session.add(proveedor)
         await self.session.commit()
         await self.session.refresh(proveedor)
@@ -33,7 +33,7 @@ class ProveedoresRepository:
     async def actualizar(self, proveedor_id: int, proveedor_data):
         proveedor = await self.obtener_por_id(proveedor_id)
         if proveedor:
-            update_data = proveedor_data.dict(exclude_unset=True)
+            update_data = proveedor_data.model_dump(exclude_unset=True)
             for field, value in update_data.items():
                 setattr(proveedor, field, value)
             await self.session.commit()

@@ -13,7 +13,7 @@ class ProductService:
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail="Ya existe un producto con ese nombre"
             )
-        return await self.repository.create(data.dict())
+        return await self.repository.create(data.model_dump())
     
     async def get_product(self, id: int) -> schemas.Producto:
         product = await self.repository.get_by_id(id)
@@ -84,7 +84,7 @@ class ProductService:
         
         # Actualizar el producto
         try:
-            updated_product = await self.repository.update(product_id, data.dict(exclude_unset=True))
+            updated_product = await self.repository.update(product_id, data.model_dump(exclude_unset=True))
             return updated_product
         except Exception as e:
             logging.error(f"Error al actualizar el producto: {str(e)}")

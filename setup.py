@@ -8,7 +8,8 @@ setup(
     packages=find_packages(),
     install_requires=[
         "fastapi>=0.68.0",
-        "pymongo>=4.0.0",
+        "aioodbc>=0.5.0",
+        "pyodbc>=5.0.0",
         "click>=8.0.0",
         "tabulate>=0.8.9",
         "requests>=2.26.0",

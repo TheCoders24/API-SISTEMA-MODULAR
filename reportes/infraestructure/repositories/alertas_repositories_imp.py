@@ -1,123 +1,215 @@
-import random
-from datetime import datetime, timedelta
-from typing import List, Dict, Any, Optional
-import asyncio
-from ...domain.entities.Alertas import Alerta, EstadisticasAlertas, TipoAlerta, SeveridadAlerta
+"""Alertas persistidas en SQL Server (dbo.security_alerts)."""
+
+from datetime import datetime
+from typing import Any, Dict, List, Optional
+
+import sqlalchemy as sa
+
+from ....database.session import async_session
+from ...domain.entities.Alertas import (
+    Alerta,
+    EstadisticasAlertas,
+    TipoAlerta,
+    SeveridadAlerta,
+)
 from ...domain.repositories.alertas_repository import AlertasRepository
 
+
+def _tipo(valor: Optional[str]) -> TipoAlerta:
+    try:
+        return TipoAlerta((valor or "advertencia").lower())
+    except ValueError:
+        return TipoAlerta.ADVERTENCIA
+
+
+def _severidad(valor: Optional[str]) -> SeveridadAlerta:
+    try:
+        return SeveridadAlerta((valor or "media").lower())
+    except ValueError:
+        return SeveridadAlerta.MEDIA
+
+
 class AlertasRepositoryImpl(AlertasRepository):
-    def __init__(self):
-        self.alertas = self._generar_alertas_iniciales()
-    
-    def _generar_alertas_iniciales(self) -> List[Alerta]:
-        """Generar alertas iniciales de ejemplo"""
-        alertas = []
-        
-        metricas = ["ventas_totales", "usuarios_activos", "tasa_conversion", "pedidos_totales"]
-        
-        for i in range(1, 4):
-            alertas.append(Alerta(
-                id=f"alerta_{i}",
-                tipo=random.choice(list(TipoAlerta)),
-                titulo=f"Disminución en {random.choice(metricas).replace('_', ' ').title()}",
-                descripcion=f"Se detectó una disminución del {random.randint(5, 20)}% en los últimos días",
-                metrica_id=random.choice(metricas),
-                severidad=random.choice(list(SeveridadAlerta)),
-                fecha_deteccion=datetime.now() - timedelta(hours=random.randint(1, 72)),
-                accion_recomendada=random.choice([
-                    "Revisar estrategia de ventas",
-                    "Verificar servidores",
-                    "Contactar al equipo técnico",
-                    "Revisar inventario"
-                ])
-            ))
-        
-        return alertas
-    
-    async def obtener_alertas_activas(self, severidad: Optional[SeveridadAlerta] = None,
-                                     tipo: Optional[TipoAlerta] = None) -> List[Alerta]:
-        """Obtener alertas activas"""
-        await asyncio.sleep(0.05)
-        
-        alertas = [a for a in self.alertas if not a.resuelta]
-        
+    async def _todos(self, sql: str, params: Optional[Dict[str, Any]] = None) -> List[Dict[str, Any]]:
+        async with async_session() as session:
+            result = await session.execute(sa.text(sql), params or {})
+            return [dict(row) for row in result.mappings()]
+
+    @staticmethod
+    def _entidad(fila: Dict[str, Any]) -> Alerta:
+        meta = fila.get("metadata") or {}
+        if isinstance(meta, str):
+            import json
+            try:
+                meta = json.loads(meta)
+            except ValueError:
+                meta = {}
+        return Alerta(
+            id=f"alerta_{fila['id']}",
+            tipo=_tipo(meta.get("tipo")),
+            titulo=fila.get("description") or fila.get("alert_type") or "Alerta",
+            descripcion=fila.get("alert_type") or "",
+            metrica_id=meta.get("metrica_id", ""),
+            severidad=_severidad(fila.get("severity")),
+            fecha_deteccion=fila.get("created_at") or datetime.utcnow(),
+            accion_recomendada=meta.get("accion_recomendada"),
+            resuelta=bool(fila.get("is_resolved")),
+        )
+
+    async def obtener_alertas_activas(
+        self,
+        severidad: Optional[SeveridadAlerta] = None,
+        tipo: Optional[TipoAlerta] = None,
+    ) -> List[Alerta]:
+        filas = await self._todos(
+            """
+            SELECT id, alert_type, severity, description, metadata,
+                   is_resolved, created_at
+            FROM dbo.security_alerts
+            WHERE is_resolved = 0
+            ORDER BY created_at DESC
+            """
+        )
+        alertas = [self._entidad(f) for f in filas]
+
+        # Alertas en vivo por stock bajo (no requieren persistencia).
+        stock = await self._todos(
+            """
+            SELECT id, nombre, stock FROM dbo.productos
+            WHERE stock < 10 ORDER BY stock ASC
+            """
+        )
+        for p in stock:
+            alertas.append(
+                Alerta(
+                    id=f"alerta-stock-{p['id']}",
+                    tipo=TipoAlerta.ADVERTENCIA,
+                    titulo=f"Stock bajo: {p['nombre']}",
+                    descripcion=f"Quedan {int(p['stock'])} unidades",
+                    metrica_id="stock_bajo",
+                    severidad=SeveridadAlerta.ALTA if p["stock"] < 5 else SeveridadAlerta.MEDIA,
+                    fecha_deteccion=datetime.utcnow(),
+                    accion_recomendada="Realizar pedido al proveedor",
+                )
+            )
+
         if severidad:
             alertas = [a for a in alertas if a.severidad == severidad]
         if tipo:
             alertas = [a for a in alertas if a.tipo == tipo]
-        
         return alertas
-    
+
     async def obtener_alerta_por_id(self, alerta_id: str) -> Optional[Alerta]:
-        """Obtener alerta por ID"""
-        await asyncio.sleep(0.05)
-        for alerta in self.alertas:
-            if alerta.id == alerta_id:
-                return alerta
-        return None
-    
-    async def crear_alerta(self, tipo: TipoAlerta, titulo: str, descripcion: str,
-                          metrica_id: str, severidad: SeveridadAlerta,
-                          accion_recomendada: Optional[str] = None) -> Alerta:
-        """Crear una nueva alerta"""
-        await asyncio.sleep(0.1)
-        
-        nueva_alerta = Alerta(
-            id=f"alerta_{len(self.alertas) + 1}",
+        try:
+            id_num = int(str(alerta_id).replace("alerta_", "").split("-")[0])
+        except ValueError:
+            return None
+        filas = await self._todos(
+            """
+            SELECT id, alert_type, severity, description, metadata,
+                   is_resolved, created_at
+            FROM dbo.security_alerts WHERE id = :id
+            """,
+            {"id": id_num},
+        )
+        return self._entidad(filas[0]) if filas else None
+
+    async def crear_alerta(
+        self,
+        tipo: TipoAlerta,
+        titulo: str,
+        descripcion: str,
+        metrica_id: str,
+        severidad: SeveridadAlerta,
+        accion_recomendada: Optional[str] = None,
+    ) -> Alerta:
+        import json
+
+        metadata = json.dumps(
+            {
+                "tipo": tipo.value,
+                "metrica_id": metrica_id,
+                "accion_recomendada": accion_recomendada,
+            }
+        )
+        async with async_session() as session:
+            result = await session.execute(
+                sa.text(
+                    """
+                    SET NOCOUNT ON;
+                    DECLARE @Inserted TABLE (id BIGINT);
+                    INSERT INTO dbo.security_alerts
+                        (alert_type, severity, description, metadata, is_resolved)
+                    OUTPUT INSERTED.id INTO @Inserted
+                    VALUES (:alert_type, :severity, :description, :metadata, 0);
+                    SELECT id FROM @Inserted;
+                    """
+                ),
+                {
+                    "alert_type": titulo[:100],
+                    "severity": severidad.value,
+                    "description": descripcion[:500],
+                    "metadata": metadata,
+                },
+            )
+            nuevo_id = result.scalar_one()
+            await session.commit()
+
+        return Alerta(
+            id=f"alerta_{nuevo_id}",
             tipo=tipo,
             titulo=titulo,
             descripcion=descripcion,
             metrica_id=metrica_id,
             severidad=severidad,
-            fecha_deteccion=datetime.now(),
-            accion_recomendada=accion_recomendada
+            fecha_deteccion=datetime.utcnow(),
+            accion_recomendada=accion_recomendada,
         )
-        
-        self.alertas.append(nueva_alerta)
-        return nueva_alerta
-    
+
     async def resolver_alerta(self, alerta_id: str) -> Alerta:
-        """Marcar una alerta como resuelta"""
-        await asyncio.sleep(0.1)
-        
-        for alerta in self.alertas:
-            if alerta.id == alerta_id:
-                alerta.resuelta = True
-                return alerta
-        
-        raise ValueError(f"Alerta con ID {alerta_id} no encontrada")
-    
+        alerta = await self.obtener_alerta_por_id(alerta_id)
+        if not alerta:
+            raise ValueError(f"Alerta con ID {alerta_id} no encontrada")
+        id_num = int(alerta.id.replace("alerta_", ""))
+        async with async_session() as session:
+            await session.execute(
+                sa.text(
+                    "UPDATE dbo.security_alerts SET is_resolved = 1 WHERE id = :id"
+                ),
+                {"id": id_num},
+            )
+            await session.commit()
+        alerta.resuelta = True
+        return alerta
+
     async def obtener_estadisticas(self) -> EstadisticasAlertas:
-        """Obtener estadísticas de alertas"""
-        await asyncio.sleep(0.05)
-        
-        total = len(self.alertas)
-        activas = len([a for a in self.alertas if not a.resuelta])
-        resueltas = total - activas
-        
-        # Estadísticas por severidad
+        filas = await self._todos(
+            """
+            SELECT
+                COUNT(*) AS total,
+                SUM(CASE WHEN is_resolved = 0 THEN 1 ELSE 0 END) AS activas,
+                SUM(CASE WHEN is_resolved = 1 THEN 1 ELSE 0 END) AS resueltas,
+                severity
+            FROM dbo.security_alerts
+            GROUP BY severity
+            """
+        )
+        total = sum(int(f.get("total") or 0) for f in filas)
+        activas = sum(int(f.get("activas") or 0) for f in filas)
+        resueltas = sum(int(f.get("resueltas") or 0) for f in filas)
         por_severidad = {
-            "alta": len([a for a in self.alertas if a.severidad == SeveridadAlerta.ALTA]),
-            "media": len([a for a in self.alertas if a.severidad == SeveridadAlerta.MEDIA]),
-            "baja": len([a for a in self.alertas if a.severidad == SeveridadAlerta.BAJA])
+            s.value: sum(int(f.get("total") or 0) for f in filas if f.get("severity") == s.value)
+            for s in SeveridadAlerta
         }
-        
-        # Estadísticas por tipo
-        por_tipo = {
-            "advertencia": len([a for a in self.alertas if a.tipo == TipoAlerta.ADVERTENCIA]),
-            "critica": len([a for a in self.alertas if a.tipo == TipoAlerta.CRITICA]),
-            "informativa": len([a for a in self.alertas if a.tipo == TipoAlerta.INFORMATIVA])
-        }
-        
         return EstadisticasAlertas(
             total=total,
             activas=activas,
             resueltas=resueltas,
             por_severidad=por_severidad,
-            por_tipo=por_tipo,
-            ultima_actualizacion=datetime.now()
+            por_tipo={t.value: 0 for t in TipoAlerta},
+            ultima_actualizacion=datetime.utcnow(),
         )
-    
+
     async def suscribir_notificaciones(self, callback):
-        """Suscribirse a notificaciones de alertas"""
-        pass
+        """No hay bus de eventos: las alertas se consultan en SQL Server."""
+        return None
