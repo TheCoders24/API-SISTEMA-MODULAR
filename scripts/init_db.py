@@ -25,6 +25,7 @@ SCRIPTS = [
     "database/sqlserver/07_security.sql",
     "database/sqlserver/08_hardening.sql",
     "database/sqlserver/09_observability.sql",
+    "database/sqlserver/10_monitoring.sql",
     "webSocket/infrastructure/database/triggers.sql",
 ]
 

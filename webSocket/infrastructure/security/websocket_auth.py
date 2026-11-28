@@ -26,7 +26,7 @@ def utc_now() -> datetime:
 
 
 class WebSocketAuthenticator:
-    def decode_token(self, token: str) -> dict:
+    async def decode_token(self, token: str) -> dict:
         """Valida firma, emisor, audiencia y estructura del token de Login."""
         payload = jwt.decode(
             token,
@@ -35,7 +35,7 @@ class WebSocketAuthenticator:
             audience=JWT_AUDIENCE,
             issuer=JWT_ISSUER,
         )
-        return validate_token_payload(payload)
+        return await validate_token_payload(payload)
 
     async def authenticate_websocket(
         self, websocket: WebSocket, token: Optional[str] = None
@@ -48,7 +48,7 @@ class WebSocketAuthenticator:
             return False, None
 
         try:
-            payload = self.decode_token(token)
+            payload = await self.decode_token(token)
             user_id = str(payload.get("sub"))
 
             async with sqlserver_manager.get_connection() as conn:

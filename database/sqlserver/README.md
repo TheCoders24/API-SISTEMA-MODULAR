@@ -1,3 +1,5 @@
+
+
 # Base de datos SQL Server — Sistema Modular de Inventario
 
 Toda la persistencia del proyecto está en **una sola base de datos SQL Server**:
@@ -29,8 +31,9 @@ Credenciales:
 | 7 | `07_security.sql` | `token_revocations` y procedimientos de revocación. |
 | 8 | `08_hardening.sql` | Login de aplicación, `refresh_tokens` y limpieza. |
 | 9 | `09_observability.sql` | Columnas estructuradas de logs e índices de FK. |
-| 10 | `..\webSocket\infrastructure\database\triggers.sql` | Trigger que publica ventas en `message_queue`. |
-| 11 | `99_verify.sql` | Verificación final. |
+| 10 | `10_monitoring.sql` | Permiso `VIEW SERVER PERFORMANCE STATE` para DMVs. |
+| 11 | `..\webSocket\infrastructure\database\triggers.sql` | Trigger que publica ventas en `message_queue`. |
+| 12 | `99_verify.sql` | Verificación final. |
 
 `04_queries.sql` contiene consultas de reportes (no crea objetos).
 
