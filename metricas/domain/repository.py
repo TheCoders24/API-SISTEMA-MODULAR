@@ -4,7 +4,7 @@ Antes este archivo generaba datos aleatorios en memoria. Ahora todas las
 cifras se calculan con consultas T-SQL sobre la misma base del sistema.
 """
 
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, List, Optional
 
 import sqlalchemy as sa
@@ -74,7 +74,7 @@ class MetricasRepository:
 
     async def _indicadores(self, periodo: Periodo) -> Dict[str, float]:
         dias = self._dias(periodo)
-        hasta = datetime.utcnow()
+        hasta = datetime.now(timezone.utc).replace(tzinfo=None)
         desde = hasta - timedelta(days=dias)
         antes = desde - timedelta(days=dias)
 
@@ -274,7 +274,7 @@ class MetricasRepository:
             "graficos": [grafico_ventas, grafico_categorias],
             "kpis": kpis,
             "periodo": periodo,
-            "fecha_actualizacion": datetime.utcnow(),
+            "fecha_actualizacion": datetime.now(timezone.utc).replace(tzinfo=None),
             "configuracion": {
                 "layout": {},
                 "metricas_visibles": [m.id for m in primeros],
@@ -409,7 +409,7 @@ class MetricasRepository:
                 "valor_actual": float(r["stock"]),
                 "valor_umbral": 10.0,
                 "severidad": "alta" if r["stock"] < 5 else "media",
-                "fecha_deteccion": datetime.utcnow(),
+                "fecha_deteccion": datetime.now(timezone.utc).replace(tzinfo=None),
                 "fecha_resolucion": None,
                 "estado": "activa",
                 "accion_recomendada": "Realizar pedido al proveedor",

@@ -3,7 +3,7 @@ from ...application.use_cases.alertas_use_cases import (
     ObtenerAlertasActivasUseCase, CrearAlertaUseCase,
     ResolverAlertaUseCase, ObtenerEstadisticasAlertasUseCase
 )
-from ...infraestructure.repositories.alertas_repositories_imp import AlertasRepositoryImpl
+from ...infrastructure.repositories.alertas_repositories_imp import AlertasRepositoryImpl
 
 class AlertasService:
     def __init__(self):

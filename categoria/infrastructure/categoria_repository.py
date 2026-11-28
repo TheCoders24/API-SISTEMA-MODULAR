@@ -11,9 +11,11 @@ class CategoriaRepository:
     def __init__(self, session: AsyncSession):
         self.session = session
     
-    async def listar_todos(self) -> list[Categoria]: # type: ignore
-        """Obtiene todas las categorías"""
-        result = await self.session.execute(select(Categoria))
+    async def listar_todos(self, skip: int = 0, limit: int = 100) -> list[Categoria]:  # type: ignore
+        """Obtiene todas las categorías con paginación."""
+        result = await self.session.execute(
+            select(Categoria).order_by(Categoria.id).offset(skip).limit(limit)
+        )
         return result.scalars().all()
     
     async def obtener_por_id(self, categoria_id: int) -> Categoria | None: # type: ignore

@@ -1,4 +1,4 @@
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from typing import Optional, Annotated
 
 import os
@@ -139,7 +139,7 @@ def create_access_token(
 ) -> str:
     to_encode = data.copy()
 
-    now = datetime.utcnow()
+    now = datetime.now(timezone.utc).replace(tzinfo=None)
     expire = now + (
         expires_delta or timedelta(minutes=get_token_expiration_minutes())
     )
@@ -270,7 +270,7 @@ REFRESH_TOKEN_EXPIRE_DAYS = int(os.getenv("REFRESH_TOKEN_EXPIRE_DAYS", "7"))
 def create_refresh_token(data: dict) -> str:
     """Crea un token de refresco de larga duración."""
     to_encode = data.copy()
-    now = datetime.utcnow()
+    now = datetime.now(timezone.utc).replace(tzinfo=None)
     expire = now + timedelta(days=REFRESH_TOKEN_EXPIRE_DAYS)
     to_encode.update({
         "exp": expire,
@@ -299,7 +299,7 @@ async def store_refresh_token(db: AsyncSession, user_id: int, token: str) -> Non
         {
             "user_id": user_id,
             "hash": hash_token(token),
-            "expires_at": datetime.utcnow() + timedelta(days=REFRESH_TOKEN_EXPIRE_DAYS),
+            "expires_at": datetime.now(timezone.utc).replace(tzinfo=None) + timedelta(days=REFRESH_TOKEN_EXPIRE_DAYS),
         },
     )
     await db.commit()
@@ -319,7 +319,7 @@ async def consume_refresh_token(db: AsyncSession, token: str) -> Optional[int]:
         {"hash": hash_val},
     )
     fila = result.mappings().first()
-    if not fila or fila["expires_at"] < datetime.utcnow():
+    if not fila or fila["expires_at"] < datetime.now(timezone.utc).replace(tzinfo=None):
         return None
 
     await db.execute(

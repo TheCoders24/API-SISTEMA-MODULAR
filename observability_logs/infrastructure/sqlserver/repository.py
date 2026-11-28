@@ -103,7 +103,7 @@ class SQLServerLogRepository:
             "ip": _truncate(log.ip, 45),
             "endpoint": _truncate(log.endpoint, 500),
             "metadata": _json_dump(log.metadata),
-            "timestamp": _naive(log.timestamp) or datetime.utcnow(),
+            "timestamp": _naive(log.timestamp) or datetime.now(timezone.utc).replace(tzinfo=None),
         }
 
     @staticmethod
@@ -314,7 +314,7 @@ class SQLServerLogRepository:
         return {row["category"]: int(row["total"]) for row in rows}
 
     async def get_stats(self, days: int = 7) -> Dict[str, Any]:
-        since = _naive(datetime.utcnow() - timedelta(days=days))
+        since = _naive(datetime.now(timezone.utc).replace(tzinfo=None) - timedelta(days=days))
         params = {"since": since}
 
         async with async_session() as session:
@@ -431,7 +431,7 @@ class SQLServerLogRepository:
     async def get_user_timeline(
         self, user_id: str, days: int = 7
     ) -> List[Dict[str, Any]]:
-        since = _naive(datetime.utcnow() - timedelta(days=days))
+        since = _naive(datetime.now(timezone.utc).replace(tzinfo=None) - timedelta(days=days))
         sql = sa.text(
             f"""
             SELECT CONVERT(varchar(10), timestamp, 23) AS fecha,
@@ -462,7 +462,7 @@ class SQLServerLogRepository:
     async def detect_brute_force_ongoing(
         self, threshold: int = 10
     ) -> List[Dict[str, Any]]:
-        since = _naive(datetime.utcnow() - timedelta(minutes=5))
+        since = _naive(datetime.now(timezone.utc).replace(tzinfo=None) - timedelta(minutes=5))
         sql = sa.text(
             f"""
             SELECT TOP (50) ip AS _id,
@@ -496,7 +496,7 @@ class SQLServerLogRepository:
         ]
 
     async def get_security_dashboard(self) -> Dict[str, Any]:
-        now = datetime.utcnow()
+        now = datetime.now(timezone.utc).replace(tzinfo=None)
         since_hour = _naive(now - timedelta(hours=1))
         since_day = _naive(now - timedelta(days=1))
 
@@ -597,7 +597,7 @@ class SQLServerLogRepository:
             "description": _truncate(source.get("description"), 500),
             "metadata": _json_dump(source.get("metadata")),
             "is_resolved": 1 if source.get("is_resolved") else 0,
-            "created_at": _naive(source.get("created_at")) or datetime.utcnow(),
+            "created_at": _naive(source.get("created_at")) or datetime.now(timezone.utc).replace(tzinfo=None),
         }
         sql = sa.text(
             """

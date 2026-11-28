@@ -5,7 +5,7 @@ import logging
 from contextlib import asynccontextmanager
 
 import sqlalchemy as sa
-from fastapi import Depends, FastAPI, Request
+from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 import uvicorn
 
@@ -13,22 +13,8 @@ from .core.config import settings
 from .database.base import Base  # noqa: F401 - mantiene el contrato del proyecto
 from .database.session import async_session, engine
 
-# Rutas de negocio
-from .Login.auth import get_current_active_user
-from .Login.routes import router as login_router
-from .categoria.presentation.routes.categoria_router import categoria_router
-from .proveedores.presentation.routes.proveedores_router import proveedores_router
-from .productos.presentation.routes import router as productos_router
-from .Ventas import router as ventas_router
-from .reportes.presentation.routes.routes_reportes_metricas import router as metricas_router
-from .metricas.presentation.routes import router as dashboard_metricas_router
-from .api_keys.presentation.router import api_key_router
-
-# Tiempo real y monitoreo
-from .webSocket.presentation.websocket.routes import router as websocket_router
-from .monitoring.monitoreodb.endpoint import router as monitoring_router
-from .v2.message_routes import router_v2_ as v2_router
 from .RegistroLogs.presentation.middleware import LogSecurityMiddleware
+from .wiring import register_routers
 
 # Observabilidad (SQL Server)
 from .observability_logs.config import ObservabilityConfig
@@ -38,7 +24,6 @@ from .observability_logs.infrastructure.sqlserver.repository import SQLServerLog
 from .observability_logs.infrastructure.websocket import WebSocketPublisher
 from .observability_logs.application.service import ObservabilityLogService
 from .observability_logs.application.alerts import SecurityAlertService
-from .observability_logs.presentation import logs_router, ws_router
 from .observability_logs.presentation.router import set_repository as set_log_repository
 
 logging.basicConfig(
@@ -142,33 +127,9 @@ async def trace_logging(request: Request, call_next):
 
 
 # ---------------------------------------------------------------------------
-# Routers
+# Routers (centralizados en wiring.py)
 # ---------------------------------------------------------------------------
-app.include_router(login_router)
-
-# Todas estas rutas requieren JWT válido.
-protegidos = [
-    productos_router,
-    categoria_router,
-    proveedores_router,
-    ventas_router,
-    metricas_router,
-    dashboard_metricas_router,
-]
-# api_key_router NO lleva dependencia global: /validate es público y usa X-API-KEY.
-for router in protegidos:
-    app.include_router(router, dependencies=[Depends(get_current_active_user)])
-
-# /validate es público (X-API-KEY); el resto ya exige JWT dentro del router.
-app.include_router(api_key_router)
-
-# logs_router ya trae el prefijo /admin/logs y ws_router el prefijo /ws.
-app.include_router(logs_router, dependencies=[Depends(get_current_active_user)])
-app.include_router(ws_router)
-
-app.include_router(websocket_router)
-app.include_router(monitoring_router, prefix="/monitoring")
-app.include_router(v2_router, prefix="/v2")
+register_routers(app)
 
 
 @app.get("/health", tags=["health"])

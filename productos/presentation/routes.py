@@ -36,10 +36,12 @@ async def get_product_service(db: AsyncSession = Depends(get_db)):
 
 @router.get("/", response_model=list[schemas.Producto])
 async def listar_productos(
-    service: ProductService = Depends(get_product_service)):
-    
+    skip: int = 0,
+    limit: int = 100,
+    service: ProductService = Depends(get_product_service),
+):
     try:
-        productos = await service.get_all_products()
+        productos = await service.get_all_products(skip, limit)
         return productos
     except Exception as e:
         logger.error(f"Error al listar productos: {e}")

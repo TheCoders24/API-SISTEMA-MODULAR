@@ -4,25 +4,10 @@ import logging
 from datetime import datetime
 from pydantic import BaseModel, Field
 
-# Importar servicios - CORREGIDO: 'infrastructure' no 'infraestructure'
-try:
-   
-    from ...infraestructure.services.metricas_service import MetricasService
-    from ...infraestructure.services.alertas_service import AlertasService
-
-except ImportError:
-    # Si la estructura es diferente, ajusta según tu proyecto
-    from infraestructure.services.metricas_service import MetricasService
-    from infraestructure.services.alertas_service import AlertasService
-   
-
-# Importar entidades/enums del dominio - CORREGIDO: 'alertas' no 'Alertas'
-try:
-    from ...domain.entities.metricas import Periodo, Tendencia
-    from ...domain.entities.Alertas import TipoAlerta, SeveridadAlerta  # 'alertas' en minúscula
-except ImportError:
-    from domain.entities.metricas import Periodo, Tendencia
-    from domain.entities.Alertas import TipoAlerta, SeveridadAlerta
+from ...infrastructure.services.metricas_service import MetricasService
+from ...infrastructure.services.alertas_service import AlertasService
+from ...domain.entities.metricas import Periodo, Tendencia
+from ...domain.entities.Alertas import TipoAlerta, SeveridadAlerta
 
 # Crear router
 router = APIRouter()

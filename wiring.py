@@ -1,0 +1,48 @@
+"""Registro centralizado de routers de la API.
+
+Mantiene `main.py` delgado y evita duplicar dependencias de autenticación.
+"""
+
+from fastapi import Depends, FastAPI
+
+from .Login.auth import get_current_active_user
+from .Login.routes import router as login_router
+from .api_keys.presentation.router import api_key_router
+from .categoria.presentation.routes.categoria_router import categoria_router
+from .metricas.presentation.routes import router as dashboard_metricas_router
+from .monitoring.monitoreodb.endpoint import router as monitoring_router
+from .observability_logs.presentation import logs_router, ws_router
+from .productos.presentation.routes import router as productos_router
+from .proveedores.presentation.routes.proveedores_router import proveedores_router
+from .reportes.presentation.routes.routes_reportes_metricas import (
+    router as metricas_router,
+)
+from .v2.message_routes import router_v2_ as v2_router
+from .Ventas import router as ventas_router
+from .webSocket.presentation.websocket.routes import router as websocket_router
+
+
+def register_routers(app: FastAPI) -> None:
+    """Monta todos los routers con su autenticación correspondiente."""
+    app.include_router(login_router)
+
+    protegidos = [
+        productos_router,
+        categoria_router,
+        proveedores_router,
+        ventas_router,
+        metricas_router,
+        dashboard_metricas_router,
+    ]
+    for router in protegidos:
+        app.include_router(router, dependencies=[Depends(get_current_active_user)])
+
+    # /api-keys/validate es público y usa X-API-KEY; el resto ya exige JWT/scopes.
+    app.include_router(api_key_router)
+
+    app.include_router(logs_router, dependencies=[Depends(get_current_active_user)])
+    app.include_router(ws_router)
+
+    app.include_router(websocket_router)
+    app.include_router(monitoring_router, prefix="/monitoring")
+    app.include_router(v2_router, prefix="/v2")

@@ -1,6 +1,6 @@
 """Alertas persistidas en SQL Server (dbo.security_alerts)."""
 
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional
 
 import sqlalchemy as sa
@@ -51,7 +51,7 @@ class AlertasRepositoryImpl(AlertasRepository):
             descripcion=fila.get("alert_type") or "",
             metrica_id=meta.get("metrica_id", ""),
             severidad=_severidad(fila.get("severity")),
-            fecha_deteccion=fila.get("created_at") or datetime.utcnow(),
+            fecha_deteccion=fila.get("created_at") or datetime.now(timezone.utc).replace(tzinfo=None),
             accion_recomendada=meta.get("accion_recomendada"),
             resuelta=bool(fila.get("is_resolved")),
         )
@@ -88,7 +88,7 @@ class AlertasRepositoryImpl(AlertasRepository):
                     descripcion=f"Quedan {int(p['stock'])} unidades",
                     metrica_id="stock_bajo",
                     severidad=SeveridadAlerta.ALTA if p["stock"] < 5 else SeveridadAlerta.MEDIA,
-                    fecha_deteccion=datetime.utcnow(),
+                    fecha_deteccion=datetime.now(timezone.utc).replace(tzinfo=None),
                     accion_recomendada="Realizar pedido al proveedor",
                 )
             )
@@ -162,7 +162,7 @@ class AlertasRepositoryImpl(AlertasRepository):
             descripcion=descripcion,
             metrica_id=metrica_id,
             severidad=severidad,
-            fecha_deteccion=datetime.utcnow(),
+            fecha_deteccion=datetime.now(timezone.utc).replace(tzinfo=None),
             accion_recomendada=accion_recomendada,
         )
 
@@ -207,7 +207,7 @@ class AlertasRepositoryImpl(AlertasRepository):
             resueltas=resueltas,
             por_severidad=por_severidad,
             por_tipo={t.value: 0 for t in TipoAlerta},
-            ultima_actualizacion=datetime.utcnow(),
+            ultima_actualizacion=datetime.now(timezone.utc).replace(tzinfo=None),
         )
 
     async def suscribir_notificaciones(self, callback):

@@ -3,7 +3,7 @@
 import csv
 import io
 from dataclasses import asdict
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import Any, Dict, Optional
 
 from fastapi import APIRouter, Depends, Query, Response
@@ -127,7 +127,7 @@ async def export_logs(
     repository: SQLServerLogRepository = Depends(get_repository),
 ):
     """Exporta los logs reales del rango indicado (JSON o CSV)."""
-    to_date = to_date or datetime.utcnow()
+    to_date = to_date or datetime.now(timezone.utc).replace(tzinfo=None)
     logs = await repository.search(
         {"from_date": from_date, "to_date": to_date}, limit=10000
     )
@@ -145,7 +145,7 @@ async def export_logs(
             writer.writerow(
                 {key: record.get(key) if record.get(key) is not None else "" for key in fields}
             )
-        filename = f"observability_logs_{datetime.utcnow():%Y%m%d_%H%M%S}.csv"
+        filename = f"observability_logs_{datetime.now(timezone.utc).replace(tzinfo=None):%Y%m%d_%H%M%S}.csv"
         return Response(
             content=output.getvalue(),
             media_type="text/csv",

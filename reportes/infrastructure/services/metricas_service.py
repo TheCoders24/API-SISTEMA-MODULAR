@@ -5,7 +5,7 @@ from ...application.use_cases.metricas_use_cases import (
     ObtenerDashboardUseCase, ObtenerMetricasRealtimeUseCase,
     ObtenerHistoricoUseCase, CrearKPIConfigUseCase
 )
-from ...infraestructure.repositories.metricas_repository_imp import MetricasRepositoryImpl
+from ...infrastructure.repositories.metricas_repository_imp import MetricasRepositoryImpl
 
 class MetricasService:
     def __init__(self):

@@ -1,7 +1,7 @@
 # login/routes.py
 
 import logging
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from typing import Annotated, Optional
 
 import sqlalchemy as sa
@@ -185,7 +185,7 @@ async def register_user(
 
 async def _verificar_rate_limit(db: AsyncSession, ip: str) -> None:
     """Máximo 10 intentos de login por IP en 1 minuto (dbo.rate_limits)."""
-    ahora = datetime.utcnow()
+    ahora = datetime.now(timezone.utc).replace(tzinfo=None)
     fila = await db.execute(
         sa.text(
             """

@@ -1,6 +1,6 @@
 """Repositorios de seguridad. Todo se persiste en SQL Server."""
 
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from typing import Optional
 
 import sqlalchemy as sa
@@ -14,7 +14,7 @@ BLOCK_DURATION = timedelta(hours=1)
 
 
 def _utcnow() -> datetime:
-    return datetime.utcnow()
+    return datetime.now(timezone.utc).replace(tzinfo=None)
 
 
 class BadAttemptRepository:

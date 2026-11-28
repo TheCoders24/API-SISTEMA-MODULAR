@@ -1,6 +1,6 @@
 """Métricas de reportes calculadas desde SQL Server (sin datos random)."""
 
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, List, Optional
 
 import sqlalchemy as sa
@@ -59,7 +59,7 @@ class MetricasRepositoryImpl(MetricasRepository):
         self, periodo: Periodo, usuario_id: Optional[str] = None
     ) -> Dashboard:
         dias = _DIAS.get(periodo, 30)
-        hasta = datetime.utcnow()
+        hasta = datetime.now(timezone.utc).replace(tzinfo=None)
         desde = hasta - timedelta(days=dias)
         antes = desde - timedelta(days=dias)
 
@@ -183,7 +183,7 @@ class MetricasRepositoryImpl(MetricasRepository):
             metricas_detalle=detalle,
             graficos=[grafico_ventas, grafico_categorias],
             kpis=kpis,
-            fecha_actualizacion=datetime.utcnow(),
+            fecha_actualizacion=datetime.now(timezone.utc).replace(tzinfo=None),
             analisis_insights=insights,
         )
 
@@ -202,7 +202,7 @@ class MetricasRepositoryImpl(MetricasRepository):
             pedidos_pendientes=int(fila.get("pendientes") or 0),
             tickets_soporte=int(fila.get("incidentes") or 0),
             tiempo_respuesta=0.0,
-            timestamp=datetime.utcnow(),
+            timestamp=datetime.now(timezone.utc).replace(tzinfo=None),
         )
 
     async def obtener_metricas_historicas(
@@ -255,7 +255,7 @@ class MetricasRepositoryImpl(MetricasRepository):
             await session.commit()
         return {"id": clave, "nombre": nombre, "metrica_id": metrica_id,
                 "objetivo": objetivo, "unidad": unidad,
-                "created_at": datetime.utcnow().isoformat()}
+                "created_at": datetime.now(timezone.utc).replace(tzinfo=None).isoformat()}
 
     async def guardar_metrica_historica(
         self,

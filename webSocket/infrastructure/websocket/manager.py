@@ -12,7 +12,7 @@ logger = logging.getLogger(__name__)
 
 
 def utc_now() -> datetime:
-    """Fecha UTC naive, equivalente al antiguo ``datetime.utcnow()``."""
+    """Fecha UTC naive, equivalente al antiguo ``datetime.now(timezone.utc).replace(tzinfo=None)``."""
     return datetime.now(timezone.utc).replace(tzinfo=None)
 
 

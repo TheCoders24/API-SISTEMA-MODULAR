@@ -2,37 +2,16 @@ from fastapi import APIRouter, Depends, HTTPException, Path, Query, status
 from sqlalchemy.ext.asyncio import AsyncSession
 from ...application.proveedores_service import ProveedoresService
 from ...infrastructure.proveedores_repository import ProveedoresRepository
-from ...domain.schemas import ProveedorCreate,ProveedorUpdate,ProveedorOut
+from ...domain.schemas import (
+    ProveedorCreate as ProveedoresCreate,
+    ProveedorOut as ProveedoresOut,
+    ProveedorUpdate as ProveedoresUpdate,
+)
 from ....database.session import get_db
-from typing import List, Optional
-from pydantic import BaseModel, ConfigDict, EmailStr, Field
-from datetime import datetime
+from typing import List
 
 # Configuración del router
 proveedores_router = APIRouter(prefix="/proveedores", tags=["proveedores"])
-
-# Schemas basados en tu tabla
-class ProveedoresBase(BaseModel):
-    nombre: str = Field(..., min_length=1, max_length=100, description="Nombre del proveedor")
-    contacto: Optional[str] = Field(None, max_length=100, description="Persona de contacto")
-    telefono: Optional[str] = Field(None, max_length=20, description="Teléfono de contacto")
-    email: Optional[EmailStr] = Field(None, description="Email de contacto")
-
-class ProveedoresCreate(ProveedoresBase):
-    pass
-
-class ProveedoresUpdate(BaseModel):
-    nombre: Optional[str] = Field(None, min_length=1, max_length=100)
-    contacto: Optional[str] = Field(None, max_length=100)
-    telefono: Optional[str] = Field(None, max_length=20)
-    email: Optional[EmailStr] = Field(None)
-
-class ProveedoresOut(ProveedoresBase):
-    id: int
-    fecha_creacion: Optional[datetime] = None
-    fecha_actualizacion: Optional[datetime] = None
-    
-    model_config = ConfigDict(from_attributes=True)
 
 # Dependencia para el servicio
 async def get_proveedores_service(session: AsyncSession = Depends(get_db)) -> ProveedoresService:

@@ -1,7 +1,7 @@
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect, Query
 from typing import Optional
 import asyncio
-from datetime import datetime
+from datetime import datetime, timezone
 # from infrastructure.websocket import WebSocketPublisher, SubscriptionType
 from ..infrastructure.websocket import WebSocketPublisher, SubscriptionType
 from ..infrastructure.sqlserver.repository import SQLServerLogRepository
@@ -49,7 +49,7 @@ async def dashboard_websocket(websocket: WebSocket):
                 stats = await _repository.get_stats(1)
                 total = stats.get("total", 0)
                 payload = {
-                    "timestamp": datetime.utcnow().isoformat(),
+                    "timestamp": datetime.now(timezone.utc).replace(tzinfo=None).isoformat(),
                     "period_days": stats.get("period_days"),
                     "total": total,
                     "errors": stats.get("errors", 0),
@@ -60,7 +60,7 @@ async def dashboard_websocket(websocket: WebSocket):
                 }
             except Exception as exc:
                 payload = {
-                    "timestamp": datetime.utcnow().isoformat(),
+                    "timestamp": datetime.now(timezone.utc).replace(tzinfo=None).isoformat(),
                     "error": str(exc),
                 }
 

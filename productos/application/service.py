@@ -24,14 +24,14 @@ class ProductService:
             )
         return product
     
-    async def get_all_products(self) -> List[schemas.Producto]:
+    async def get_all_products(self, skip: int = 0, limit: int = 100) -> List[schemas.Producto]:
         try:
-            products = await self.repository.obtener_todos_productos()
+            products = await self.repository.obtener_todos_productos(skip, limit)
             return [schemas.Producto(**product) for product in products]
-        except Exception as e:
+        except Exception:
             raise HTTPException(
                 status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-                detail=f"Error al obtener listado de productos: {str(e)}"
+                detail="Error al obtener listado de productos",
             )
 
     async def get_product_nom(self, nombre: str) -> schemas.Producto:
@@ -60,6 +60,7 @@ class ProductService:
     async def delete_product(self, product_id: int) -> bool:
         try:
             deleted = await self.repository.delete(product_id)
+            await self.repository.commit()
             return deleted
         except Exception as e:
             logging.error(f"Error al eliminar el producto: {str(e)}")
@@ -84,7 +85,10 @@ class ProductService:
         
         # Actualizar el producto
         try:
-            updated_product = await self.repository.update(product_id, data.model_dump(exclude_unset=True))
+            updated_product = await self.repository.update(
+                product_id, data.model_dump(exclude_unset=True)
+            )
+            await self.repository.commit()
             return updated_product
         except Exception as e:
             logging.error(f"Error al actualizar el producto: {str(e)}")

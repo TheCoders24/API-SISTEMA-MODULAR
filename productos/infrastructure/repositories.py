@@ -4,9 +4,18 @@ from sqlalchemy.ext.asyncio import AsyncSession
 import logging
 from ...productos.models.models import Producto 
 
+_COLUMNS = "id, nombre, descripcion, precio, stock, categoria_id, proveedor_id"
+
+
 class ProductRepository:
     def __init__(self, db: AsyncSession):
         self.db = db
+
+    async def commit(self) -> None:
+        await self.db.commit()
+
+    async def rollback(self) -> None:
+        await self.db.rollback()
     
     async def get_by_id(self, product_id: int) -> Optional[Producto]:
         result = await self.db.execute(sa.select(Producto).where(Producto.id == product_id))
@@ -14,7 +23,7 @@ class ProductRepository:
     
     async def get_by_name(self, nombre: str):
         result = await self.db.execute(
-            sa.text("SELECT * FROM productos WHERE nombre = :nombre"),
+            sa.text(f"SELECT {_COLUMNS} FROM productos WHERE nombre = :nombre"),
             {"nombre": nombre}
         )
         return result.fetchone()
@@ -49,9 +58,15 @@ class ProductRepository:
         )
         return result.fetchone()
     
-    async def obtener_todos_productos(self) -> List[dict]:
+    async def obtener_todos_productos(self, skip: int = 0, limit: int = 100) -> List[dict]:
         try:
-            result = await self.db.execute(sa.text("SELECT * FROM productos"))
+            result = await self.db.execute(
+                sa.text(
+                    f"SELECT {_COLUMNS} FROM productos "
+                    "ORDER BY id OFFSET :skip ROWS FETCH NEXT :limit ROWS ONLY"
+                ),
+                {"skip": skip, "limit": limit},
+            )
             rows = result.fetchall()
             return [dict(row._mapping) for row in rows]
         except Exception as e:
@@ -64,7 +79,6 @@ class ProductRepository:
             if not product:
                 return False
             await self.db.delete(product)
-            await self.db.commit()
             return True
         except Exception as e:
             logging.error(f"Error al eliminar el producto: {str(e)}")
@@ -119,8 +133,7 @@ class ProductRepository:
             """
             
             result = await self.db.execute(sa.text(query), params)
-            await self.db.commit()
-            
+
             updated_product = result.fetchone()
             return dict(updated_product._mapping) if updated_product else None
             

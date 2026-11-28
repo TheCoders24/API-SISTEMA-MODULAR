@@ -1,7 +1,7 @@
 from fastapi import APIRouter, Depends, HTTPException, logger, status
 from sqlalchemy.ext.asyncio import AsyncSession
 from typing import List
-from ...infraestructura.categoria_repository import CategoriaRepository
+from ...infrastructure.categoria_repository import CategoriaRepository
 from ...application.categoria_service import CategoriaService
 from ....database.session import get_db
 from ...domain.models import Categoria, CategoriaBase, CategoriaCreate, CategoriaOut
@@ -32,7 +32,7 @@ async def listar_todas_categorias(
     - skip: Número de categorías a saltar (para paginación)
     - limit: Número máximo de categorías a devolver (para paginación)
     """
-    return await service.obtener_todas_categorias()
+    return await service.obtener_todas_categorias(skip, limit)
 
 @categoria_router.get(
     "/{categoria_id}", 

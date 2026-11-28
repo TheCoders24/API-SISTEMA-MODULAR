@@ -2,7 +2,7 @@
 
 import hashlib
 import json
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import List
 
 import sqlalchemy as sa
@@ -71,7 +71,7 @@ def require_scopes(*scopes: str):
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail="API Key inválida",
             )
-        if fila["expires_at"] and fila["expires_at"] < datetime.utcnow():
+        if fila["expires_at"] and fila["expires_at"] < datetime.now(timezone.utc).replace(tzinfo=None):
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail="API Key expirada",

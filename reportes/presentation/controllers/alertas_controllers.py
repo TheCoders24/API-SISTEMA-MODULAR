@@ -1,7 +1,7 @@
 from fastapi import APIRouter, Depends, HTTPException, Query, status, Body
 from typing import List, Optional
 import logging
-from ...infraestructure.services.alertas_service import AlertasService
+from ...infrastructure.services.alertas_service import AlertasService
 from ...domain.entities.Alertas import TipoAlerta, SeveridadAlerta
 
 router = APIRouter(prefix="/api/alertas", tags=["alertas"])

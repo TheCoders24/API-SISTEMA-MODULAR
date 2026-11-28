@@ -1,11 +1,11 @@
-from datetime import datetime
+from datetime import datetime, timezone
 
 class  BadAttempt:
     def __init__(self, ip: str, route: str, attempts: int = 0, window_expires_at: datetime = None):
         self.ip = ip
         self.route = route
         self.attempts = attempts
-        self.window_expires_at = window_expires_at or datetime.utcnow()
+        self.window_expires_at = window_expires_at or datetime.now(timezone.utc).replace(tzinfo=None)
 
 
 class BlockedIP:
@@ -21,6 +21,6 @@ class SuspiciousLog:
         self.method = method
         self.pattern = pattern
         self.playload_snippet = playload_snippet
-        self.created_at = created_at = datetime.utcnow()
+        self.created_at = created_at = datetime.now(timezone.utc).replace(tzinfo=None)
         
         

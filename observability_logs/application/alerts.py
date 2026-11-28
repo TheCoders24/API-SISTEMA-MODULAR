@@ -5,7 +5,7 @@ import logging
 from typing import List, Any, Callable
 
 logger = logging.getLogger(__name__)
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from collections import defaultdict
 from dataclasses import dataclass
 from ..domain.events import SecurityAlertTriggered  # ✅ CORRECTO
@@ -60,7 +60,7 @@ class SecurityAlertService:
     def _detect_brute_force(self, logs: List[Any]) -> bool:
         """+10 intentos fallidos en 1 minuto desde misma IP"""
         ip_failures = defaultdict(int)
-        one_min_ago = datetime.utcnow() - timedelta(minutes=1)
+        one_min_ago = datetime.now(timezone.utc).replace(tzinfo=None) - timedelta(minutes=1)
         
         for log in logs:
             if (hasattr(log, 'category') and log.category == "security" and
@@ -74,7 +74,7 @@ class SecurityAlertService:
     def _detect_port_scan(self, logs: List[Any]) -> bool:
         """+20 endpoints diferentes en 30 segundos desde misma IP"""
         ip_endpoints = defaultdict(set)
-        thirty_sec_ago = datetime.utcnow() - timedelta(seconds=30)
+        thirty_sec_ago = datetime.now(timezone.utc).replace(tzinfo=None) - timedelta(seconds=30)
         
         for log in logs:
             if (hasattr(log, 'timestamp') and log.timestamp > thirty_sec_ago and
@@ -98,7 +98,7 @@ class SecurityAlertService:
     def _detect_multiple_failures(self, logs: List[Any]) -> bool:
         """Usuario con +3 fallos en diferentes acciones"""
         user_failures = defaultdict(set)
-        five_min_ago = datetime.utcnow() - timedelta(minutes=5)
+        five_min_ago = datetime.now(timezone.utc).replace(tzinfo=None) - timedelta(minutes=5)
         
         for log in logs:
             if (hasattr(log, 'category') and log.category == "security" and
@@ -111,7 +111,7 @@ class SecurityAlertService:
     
     async def analyze_and_alert(self, timeframe_minutes: int = 5) -> List[SecurityAlertTriggered]:
         """Analiza logs recientes, imprime y persiste cada alerta en SQL Server."""
-        cutoff = datetime.utcnow() - timedelta(minutes=timeframe_minutes)
+        cutoff = datetime.now(timezone.utc).replace(tzinfo=None) - timedelta(minutes=timeframe_minutes)
         recent_logs = await self.log_repo.get_since(cutoff)
 
         alerts_triggered = []

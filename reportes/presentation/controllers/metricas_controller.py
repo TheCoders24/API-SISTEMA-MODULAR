@@ -1,7 +1,7 @@
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from typing import Optional
 import logging
-from ...infraestructure.services.metricas_service import MetricasService
+from ...infrastructure.services.metricas_service import MetricasService
 from ...domain.entities.metricas import Periodo
 
 router = APIRouter(prefix="/api/metricas", tags=["metricas"])

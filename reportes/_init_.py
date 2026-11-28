@@ -15,7 +15,7 @@ Capa de dominio - Entidades, repositorios abstractos y servicios de dominio
 
 # reportes/infrastructure/__init__.py
 """
-Capa de infraestructura - Implementaciones concretas
+Capa de infrastructure - Implementaciones concretas
 """
 
 # reportes/models/__init__.py

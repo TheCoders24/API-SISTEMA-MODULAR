@@ -1,4 +1,4 @@
-"""Capa de infraestructura del módulo de API Keys."""
+"""Capa de infrastructure del módulo de API Keys."""
 
 from .repository import SQLServerAPIKeyRepository
 

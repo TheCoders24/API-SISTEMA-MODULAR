@@ -1,7 +1,7 @@
 # metricas/routes.py
 from fastapi import APIRouter, HTTPException, status, Query, Depends
 from typing import List, Optional
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 
 from ..models.models import (
     Periodo, TipoGrafico, DashboardCompleto, MetricaDetalle,
@@ -120,9 +120,9 @@ async def obtener_serie_temporal(
     try:
         # Si no se especifican fechas, usar último mes
         if not fecha_inicio:
-            fecha_inicio = datetime.utcnow() - timedelta(days=30)
+            fecha_inicio = datetime.now(timezone.utc).replace(tzinfo=None) - timedelta(days=30)
         if not fecha_fin:
-            fecha_fin = datetime.utcnow()
+            fecha_fin = datetime.now(timezone.utc).replace(tzinfo=None)
         
         if fecha_inicio >= fecha_fin:
             raise HTTPException(
@@ -225,7 +225,7 @@ async def configurar_dashboard(configuracion: ConfiguracionDashboard):
         return {
             "mensaje": "Configuración guardada exitosamente",
             "configuracion": configuracion.model_dump(),
-            "fecha_actualizacion": datetime.utcnow().isoformat()
+            "fecha_actualizacion": datetime.now(timezone.utc).replace(tzinfo=None).isoformat()
         }
     except Exception as e:
         raise HTTPException(
