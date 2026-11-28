@@ -8,6 +8,8 @@ from fastapi.testclient import TestClient
     "url",
     [
         "/health",
+        "/health/live",
+        "/health/ready",
         "/productos/",
         "/categorias/",
         "/proveedores/",
@@ -28,6 +30,12 @@ def test_health_reporta_sql_server(client: TestClient):
     data = client.get("/health").json()
     assert data["status"] == "ok"
     assert data["sql_server"] is True
+
+
+def test_metrics_prometheus(client: TestClient):
+    response = client.get("/metrics")
+    assert response.status_code == 200
+    assert "api_requests_total" in response.text
 
 
 def test_rutas_protegidas_requieren_jwt(client: TestClient):

@@ -68,17 +68,20 @@ _INSERT_LOG_SQL = sa.text(
     """
     INSERT INTO dbo.observability_logs
         (trace_id, level, category, action, message,
-         user_id, role, ip, endpoint, metadata, timestamp)
+         user_id, role, ip, endpoint, metadata, timestamp,
+         status_code, duration_ms, method, path)
     OUTPUT INSERTED.id
     VALUES
         (:trace_id, :level, :category, :action, :message,
-         :user_id, :role, :ip, :endpoint, :metadata, :timestamp)
+         :user_id, :role, :ip, :endpoint, :metadata, :timestamp,
+         :status_code, :duration_ms, :method, :path)
     """
 )
 
 _SELECT_COLUMNS = (
     "id, trace_id, level, category, action, message, "
-    "user_id, role, ip, endpoint, metadata, timestamp"
+    "user_id, role, ip, endpoint, metadata, timestamp, "
+    "status_code, duration_ms, method, path"
 )
 
 
@@ -92,6 +95,9 @@ class SQLServerLogRepository:
         return await sqlserver_connection.verify_connection()
 
     def _log_params(self, log: LogEntry) -> Dict[str, Any]:
+        meta = log.metadata or {}
+        if not isinstance(meta, dict):
+            meta = {}
         return {
             "trace_id": _truncate(log.trace_id, 64),
             "level": _truncate(log.level, 20),
@@ -104,6 +110,10 @@ class SQLServerLogRepository:
             "endpoint": _truncate(log.endpoint, 500),
             "metadata": _json_dump(log.metadata),
             "timestamp": _naive(log.timestamp) or datetime.now(timezone.utc).replace(tzinfo=None),
+            "status_code": meta.get("status_code"),
+            "duration_ms": meta.get("duration_ms"),
+            "method": _truncate(meta.get("method"), 20),
+            "path": _truncate(meta.get("path"), 500),
         }
 
     @staticmethod

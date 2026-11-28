@@ -2,6 +2,7 @@
 
 import asyncio
 import logging
+import time
 from contextlib import asynccontextmanager
 
 import sqlalchemy as sa
@@ -10,6 +11,7 @@ from fastapi.middleware.cors import CORSMiddleware
 import uvicorn
 
 from .core.config import settings
+from .core.metrics import observe_request, prometheus_response
 from .database.base import Base  # noqa: F401 - mantiene el contrato del proyecto
 from .database.session import async_session, engine
 
@@ -123,7 +125,10 @@ app.add_middleware(LogSecurityMiddleware)
 @app.middleware("http")
 async def trace_logging(request: Request, call_next):
     logger.debug("%s %s", request.method, request.url.path)
-    return await call_next(request)
+    inicio = time.perf_counter()
+    response = await call_next(request)
+    observe_request(request.method, response.status_code, time.perf_counter() - inicio)
+    return response
 
 
 # ---------------------------------------------------------------------------
@@ -138,6 +143,27 @@ async def health():
         "status": "ok",
         "sql_server": bool(sqlserver_connection.is_connected()),
     }
+
+
+@app.get("/health/live", tags=["health"])
+async def health_live():
+    return {"status": "alive"}
+
+
+@app.get("/health/ready", tags=["health"])
+async def health_ready():
+    try:
+        async with async_session() as session:
+            result = await session.execute(sa.text("SELECT 1"))
+            ok = result.scalar() == 1
+    except Exception:
+        ok = False
+    return {"status": "ready" if ok else "unavailable", "database": ok}
+
+
+@app.get("/metrics", tags=["health"], include_in_schema=False)
+async def metrics():
+    return prometheus_response()
 
 
 @app.get("/", tags=["health"])

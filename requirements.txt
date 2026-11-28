@@ -25,3 +25,4 @@ email-validator==2.2.0
 psutil==6.0.0
 pandas==2.2.2
 matplotlib==3.9.2
+prometheus-client==0.20.0
