@@ -80,6 +80,11 @@ class UsuarioResponseWithAPIKey(UsuarioResponse):
 class Token(BaseModel):
     access_token: str
     token_type: str = "bearer"
+    refresh_token: Optional[str] = None
+
+
+class RefreshTokenRequest(BaseModel):
+    refresh_token: str = Field(..., min_length=10)
 
 
 class TokenWithUser(Token):

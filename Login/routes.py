@@ -2,7 +2,7 @@
 
 import logging
 from datetime import datetime, timedelta
-from typing import Annotated
+from typing import Annotated, Optional
 
 import sqlalchemy as sa
 from fastapi import APIRouter, Body, Depends, HTTPException, Request, Response, status
@@ -15,13 +15,20 @@ from ..database.session import get_db
 from ..core.config import settings
 from .auth import (
     authenticate_user,
+    consume_refresh_token,
     create_access_token,
+    create_refresh_token,
     get_current_active_user,
     get_current_user,
     get_password_hash,
     get_token_expiration_minutes,
+    revoke_access_token,
+    revoke_all_refresh_tokens,
+    revoke_refresh_token,
+    store_refresh_token,
 )
 from .schemas import (
+    RefreshTokenRequest,
     Token,
     TokenWithUser,
     UsuarioCreate,
@@ -145,10 +152,14 @@ async def register_user(
             )
         )
 
+        refresh = create_refresh_token({"sub": str(new_user["id"])})
+        await store_refresh_token(db, new_user["id"], refresh)
+
         # 6️⃣ Respuesta final
         return {
             "access_token": access_token,
             "token_type": "bearer",
+            "refresh_token": refresh,
             "user": {
                 "id": new_user["id"],
                 "nombre": new_user["nombre"],
@@ -267,9 +278,13 @@ async def login_for_access_token(
         max_age=get_token_expiration_minutes() * 60
     )
 
+    refresh = create_refresh_token({"sub": str(user["id"])})
+    await store_refresh_token(db, user["id"], refresh)
+
     return {
         "access_token": access_token,
-        "token_type": "bearer"
+        "token_type": "bearer",
+        "refresh_token": refresh,
     }
 
 
@@ -384,50 +399,75 @@ async def read_current_user_alias(
 
 @router.post("/refresh", response_model=Token)
 async def refresh_access_token(
-    current_user: Annotated[dict, Depends(get_current_user)],
+    datos: RefreshTokenRequest = Body(...),
     db: AsyncSession = Depends(get_db),
 ):
-    """Rota el token: emite uno nuevo y revoca el anterior."""
-    nuevo = create_access_token(
+    """Rota el refresh token y emite un nuevo par access/refresh."""
+    user_id = await consume_refresh_token(db, datos.refresh_token)
+    if not user_id:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Refresh token inválido o expirado",
+        )
+
+    result = await db.execute(
+        sa.text(
+            """
+            SELECT id, nombre, email, is_active
+            FROM dbo.usuarios WHERE id = :id
+            """
+        ),
+        {"id": user_id},
+    )
+    usuario_db = result.mappings().first()
+    if not usuario_db or not usuario_db["is_active"]:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Usuario inactivo",
+        )
+
+    access = create_access_token(
         data={
-            "sub": current_user["sub"],
-            "email": current_user["email"],
-            "nombre": current_user["nombre"],
-            "is_active": current_user["is_active"],
+            "sub": str(usuario_db["id"]),
+            "email": usuario_db["email"],
+            "nombre": usuario_db["nombre"],
+            "is_active": bool(usuario_db["is_active"]),
         },
         expires_delta=timedelta(minutes=get_token_expiration_minutes()),
     )
-    jti = current_user.get("jti")
-    if jti:
-        await db.execute(
-            sa.text(
-                """
-                INSERT INTO dbo.token_revocations (jti, motivo)
-                VALUES (:jti, :motivo)
-                """
-            ),
-            {"jti": jti, "motivo": "refresh"},
-        )
-        await db.commit()
-    return {"access_token": nuevo, "token_type": "bearer"}
+    refresh = create_refresh_token({"sub": str(usuario_db["id"])})
+    await store_refresh_token(db, usuario_db["id"], refresh)
+
+    return {
+        "access_token": access,
+        "token_type": "bearer",
+        "refresh_token": refresh,
+    }
 
 
 @router.post("/logout", status_code=status.HTTP_204_NO_CONTENT)
 async def logout(
     current_user: Annotated[dict, Depends(get_current_user)],
+    refresh: Optional[RefreshTokenRequest] = Body(None),
     db: AsyncSession = Depends(get_db),
 ):
-    """Revoca el token actual para que deje de ser válido."""
+    """Revoca el access token actual y, si se envía, su refresh token."""
     jti = current_user.get("jti")
     if jti:
-        await db.execute(
-            sa.text(
-                """
-                INSERT INTO dbo.token_revocations (jti, motivo)
-                VALUES (:jti, :motivo)
-                """
-            ),
-            {"jti": jti, "motivo": "logout"},
-        )
-        await db.commit()
+        await revoke_access_token(db, jti)
+    if refresh:
+        await revoke_refresh_token(db, refresh.refresh_token)
+    return None
+
+
+@router.post("/logout-all", status_code=status.HTTP_204_NO_CONTENT)
+async def logout_all(
+    current_user: Annotated[dict, Depends(get_current_user)],
+    db: AsyncSession = Depends(get_db),
+):
+    """Revoca todos los refresh tokens del usuario y el access actual."""
+    jti = current_user.get("jti")
+    if jti:
+        await revoke_access_token(db, jti)
+    await revoke_all_refresh_tokens(db, int(current_user["sub"]))
     return None

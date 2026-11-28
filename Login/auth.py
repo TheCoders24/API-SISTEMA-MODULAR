@@ -3,6 +3,7 @@ from typing import Optional, Annotated
 
 import os
 import uuid
+import hashlib
 import logging
 
 import sqlalchemy as sa
@@ -231,6 +232,13 @@ async def get_current_user(
                     headers={"WWW-Authenticate": "Bearer"},
                 )
 
+        if payload.get("type") == "refresh":
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="El token de refresco no es válido como access token",
+                headers={"WWW-Authenticate": "Bearer"},
+            )
+
         return await validate_token_payload(payload)
 
     except JWTError as e:
@@ -251,3 +259,115 @@ async def get_current_active_user(
             detail="Usuario inactivo"
         )
     return current_user
+
+
+# ------------------------------------------------------------------
+# Refresh tokens
+# ------------------------------------------------------------------
+REFRESH_TOKEN_EXPIRE_DAYS = int(os.getenv("REFRESH_TOKEN_EXPIRE_DAYS", "7"))
+
+
+def create_refresh_token(data: dict) -> str:
+    """Crea un token de refresco de larga duración."""
+    to_encode = data.copy()
+    now = datetime.utcnow()
+    expire = now + timedelta(days=REFRESH_TOKEN_EXPIRE_DAYS)
+    to_encode.update({
+        "exp": expire,
+        "iat": now,
+        "iss": JWT_ISSUER,
+        "aud": JWT_AUDIENCE,
+        "jti": str(uuid.uuid4()),
+        "env": ENV,
+        "type": "refresh",
+    })
+    return jwt.encode(to_encode, get_secret_key(), algorithm=ALGORITHM)
+
+
+def hash_token(token: str) -> str:
+    return hashlib.sha256(token.encode()).hexdigest()
+
+
+async def store_refresh_token(db: AsyncSession, user_id: int, token: str) -> None:
+    await db.execute(
+        sa.text(
+            """
+            INSERT INTO dbo.refresh_tokens (user_id, token_hash, expires_at)
+            VALUES (:user_id, :hash, :expires_at)
+            """
+        ),
+        {
+            "user_id": user_id,
+            "hash": hash_token(token),
+            "expires_at": datetime.utcnow() + timedelta(days=REFRESH_TOKEN_EXPIRE_DAYS),
+        },
+    )
+    await db.commit()
+
+
+async def consume_refresh_token(db: AsyncSession, token: str) -> Optional[int]:
+    """Valida y revoca (rotación) un refresh token; devuelve el user_id."""
+    hash_val = hash_token(token)
+    result = await db.execute(
+        sa.text(
+            """
+            SELECT TOP (1) id, user_id, expires_at
+            FROM dbo.refresh_tokens
+            WHERE token_hash = :hash AND revoked_at IS NULL
+            """
+        ),
+        {"hash": hash_val},
+    )
+    fila = result.mappings().first()
+    if not fila or fila["expires_at"] < datetime.utcnow():
+        return None
+
+    await db.execute(
+        sa.text(
+            "UPDATE dbo.refresh_tokens SET revoked_at = SYSDATETIME() WHERE id = :id"
+        ),
+        {"id": fila["id"]},
+    )
+    await db.commit()
+    return int(fila["user_id"])
+
+
+async def revoke_refresh_token(db: AsyncSession, token: str) -> None:
+    await db.execute(
+        sa.text(
+            """
+            UPDATE dbo.refresh_tokens
+            SET revoked_at = SYSDATETIME()
+            WHERE token_hash = :hash AND revoked_at IS NULL
+            """
+        ),
+        {"hash": hash_token(token)},
+    )
+    await db.commit()
+
+
+async def revoke_all_refresh_tokens(db: AsyncSession, user_id: int) -> None:
+    await db.execute(
+        sa.text(
+            """
+            UPDATE dbo.refresh_tokens
+            SET revoked_at = SYSDATETIME()
+            WHERE user_id = :user_id AND revoked_at IS NULL
+            """
+        ),
+        {"user_id": user_id},
+    )
+    await db.commit()
+
+
+async def revoke_access_token(db: AsyncSession, jti: str) -> None:
+    await db.execute(
+        sa.text(
+            """
+            INSERT INTO dbo.token_revocations (jti, motivo)
+            VALUES (:jti, :motivo)
+            """
+        ),
+        {"jti": jti, "motivo": "logout"},
+    )
+    await db.commit()

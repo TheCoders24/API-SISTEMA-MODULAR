@@ -1,8 +1,11 @@
-"""Fixtures compartidas para las pruebas de la API.
+"""
+
+Fixtures compartidas para las pruebas de la API.
 
 El cliente TestClient es de alcance de módulo para que todas las pruebas
 compartan el mismo event loop (el engine async de aioodbc está ligado a él).
 La limpieza se hace con pyodbc síncrono para no crear otros loops.
+
 """
 
 import os
@@ -24,8 +27,8 @@ import run  # noqa: E402
 URL = make_url(
     os.getenv(
         "DATABASE_URL",
-        "mssql+aioodbc://sa:12345@localhost:1433/db_sistema_inventario"
-        "?driver=ODBC+Driver+18+for+SQL+Server&TrustServerCertificate=yes",
+        "mssql+aioodbc://inventario_app:InventarioApp!2026@localhost:1433/db_sistema_inventario"
+        "?driver=ODBC+Driver+18+for+SQL+Server&Encrypt=yes&TrustServerCertificate=yes",
     )
 )
 
@@ -81,10 +84,10 @@ def usuario(client: TestClient):
     )
     assert response.status_code == 201, response.text
     data = response.json()
-    return data["access_token"], data["user"]["api_key"], email
+    return data["access_token"], data["refresh_token"], data["user"]["api_key"], email
 
 
 @pytest.fixture()
 def auth_headers(usuario):
-    token, _, _ = usuario
+    token, _, _, _ = usuario
     return {"Authorization": f"Bearer {token}"}

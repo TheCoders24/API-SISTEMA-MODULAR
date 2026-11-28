@@ -1,3 +1,4 @@
+from pydantic import field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from typing import List, Optional
 import secrets
@@ -34,6 +35,24 @@ class Settings(BaseSettings):
 
     # Rate Limiting
     RATE_LIMIT_PER_MINUTE: int = 60
+
+    @field_validator("SECRET_KEY")
+    @classmethod
+    def _validar_secreto(cls, valor: str) -> str:
+        if len(valor) < 32 or "cambia" in valor.lower():
+            raise ValueError(
+                "SECRET_KEY debe tener al menos 32 caracteres y no ser un placeholder"
+            )
+        return valor
+
+    @model_validator(mode="after")
+    def _validar_entorno(self):
+        if self.ENVIRONMENT == "production":
+            if self.CORS_ORIGINS == ["*"]:
+                raise ValueError("CORS_ORIGINS no puede ser '*' en producción")
+            if any(origin.startswith("http://") for origin in self.CORS_ORIGINS):
+                raise ValueError("CORS_ORIGINS debe usar HTTPS en producción")
+        return self
 
     model_config = SettingsConfigDict(
         env_file=".env",

@@ -23,6 +23,7 @@ SCRIPTS = [
     "database/sqlserver/05_integration.sql",
     "database/sqlserver/06_fixes.sql",
     "database/sqlserver/07_security.sql",
+    "database/sqlserver/08_hardening.sql",
     "webSocket/infrastructure/database/triggers.sql",
 ]
 

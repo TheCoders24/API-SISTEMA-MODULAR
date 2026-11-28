@@ -4,7 +4,11 @@ Toda la persistencia del proyecto está en **una sola base de datos SQL Server**
 `db_sistema_inventario`. **No se usa MongoDB ni PostgreSQL** (ni para logs,
 ni para API Keys, ni para WebSocket).
 
-Credenciales configuradas en este entorno: `sa` / `12345`.
+Credenciales:
+
+- Bootstrap (solo para crear la BD): `sa` / `12345`.
+- Aplicación: login `inventario_app` / `InventarioApp!2026` (permisos mínimos),
+  creado por `08_hardening.sql`. La API usa este login, nunca `sa`.
 
 ## Requisitos
 

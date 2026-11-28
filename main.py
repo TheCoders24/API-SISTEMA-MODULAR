@@ -4,13 +4,14 @@ import asyncio
 import logging
 from contextlib import asynccontextmanager
 
+import sqlalchemy as sa
 from fastapi import Depends, FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 import uvicorn
 
 from .core.config import settings
 from .database.base import Base  # noqa: F401 - mantiene el contrato del proyecto
-from .database.session import engine
+from .database.session import async_session, engine
 
 # Rutas de negocio
 from .Login.auth import get_current_active_user
@@ -66,10 +67,27 @@ async def lifespan(app: FastAPI):
 
     sqlserver_connection.initialize()
     await sqlserver_connection.verify_connection()
+
+    config = ObservabilityConfig()
+    async with async_session() as session:
+        await session.execute(
+            sa.text(
+                """
+                EXEC dbo.usp_cleanup_maintenance
+                    @retention_days = :retencion,
+                    @log_retention_days = :logs
+                """
+            ),
+            {
+                "retencion": config.log_retention_days,
+                "logs": config.log_retention_days,
+            },
+        )
+        await session.commit()
+
     log_repository = SQLServerLogRepository()
     set_log_repository(log_repository)
 
-    config = ObservabilityConfig()
     if config.alerts_enabled:
         alert_service = SecurityAlertService(log_repository)
         _alert_task = asyncio.create_task(

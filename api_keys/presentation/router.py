@@ -5,7 +5,7 @@ from typing import Dict, List
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Path, status
 
-from ...Roles_system.roles_system import require_roles
+from ...Roles_system.roles_system import require_roles, require_scopes
 from ...Login.auth import get_current_active_user
 from ..application.service import APIKeyService
 from ..domain.repository import APIKeyRepository
@@ -39,6 +39,7 @@ def get_api_key_service(
 async def create_api_key(
     data: APIKeyCreate,
     current_user: dict = Depends(get_current_active_user),
+    api_key: str = Depends(require_scopes("manage:api_keys")),
     service: APIKeyService = Depends(get_api_key_service),
 ):
     try:
@@ -117,6 +118,7 @@ async def get_user_keys(
 )
 async def force_cleanup(
     current_user: dict = Depends(get_current_active_user),
+    api_key: str = Depends(require_scopes("manage:api_keys")),
     service: APIKeyService = Depends(get_api_key_service),
 ) -> Dict[str, int]:
     try:

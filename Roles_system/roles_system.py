@@ -1,9 +1,12 @@
-"""Autorización basada en roles (datos en SQL Server)."""
+"""Autorización basada en roles y scopes de API Key (datos en SQL Server)."""
 
+import hashlib
+import json
+from datetime import datetime
 from typing import List
 
 import sqlalchemy as sa
-from fastapi import Depends, HTTPException, status
+from fastapi import Depends, Header, HTTPException, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..database.session import get_db
@@ -40,5 +43,56 @@ def require_roles(*roles_permitidos: str):
                 detail="Permisos insuficientes",
             )
         return current_user
+
+    return dependency
+
+
+def require_scopes(*scopes: str):
+    """Exige una API Key con al menos uno de los scopes indicados."""
+
+    async def dependency(
+        x_api_key: str = Header(..., alias="X-API-KEY"),
+        db: AsyncSession = Depends(get_db),
+    ) -> str:
+        hashed = hashlib.sha256(x_api_key.encode()).hexdigest()
+        result = await db.execute(
+            sa.text(
+                """
+                SELECT TOP (1) id, permissions, is_active, expires_at
+                FROM dbo.api_keys
+                WHERE hashed_key = :hash
+                """
+            ),
+            {"hash": hashed},
+        )
+        fila = result.mappings().first()
+        if not fila or not fila["is_active"]:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="API Key inválida",
+            )
+        if fila["expires_at"] and fila["expires_at"] < datetime.utcnow():
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="API Key expirada",
+            )
+        try:
+            permisos = json.loads(fila["permissions"] or "[]")
+        except ValueError:
+            permisos = []
+        if not any(scope in permisos for scope in scopes) and "admin" not in permisos:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="API Key sin permisos suficientes",
+            )
+
+        await db.execute(
+            sa.text(
+                "UPDATE dbo.api_keys SET last_used = SYSDATETIME() WHERE id = :id"
+            ),
+            {"id": fila["id"]},
+        )
+        await db.commit()
+        return x_api_key
 
     return dependency
