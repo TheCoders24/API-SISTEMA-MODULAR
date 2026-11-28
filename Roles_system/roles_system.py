@@ -58,7 +58,7 @@ def require_scopes(*scopes: str):
         result = await db.execute(
             sa.text(
                 """
-                SELECT TOP (1) id, permissions, is_active, expires_at
+                SELECT TOP (1) id, user_id, permissions, is_active, expires_at
                 FROM dbo.api_keys
                 WHERE hashed_key = :hash
                 """
@@ -91,6 +91,15 @@ def require_scopes(*scopes: str):
                 "UPDATE dbo.api_keys SET last_used = SYSDATETIME() WHERE id = :id"
             ),
             {"id": fila["id"]},
+        )
+        await db.execute(
+            sa.text(
+                """
+                INSERT INTO dbo.api_key_usage (key_id, user_id, endpoint, status_code)
+                VALUES (:key_id, :user_id, N'scope_check', 200)
+                """
+            ),
+            {"key_id": fila["id"], "user_id": fila["user_id"]},
         )
         await db.commit()
         return x_api_key

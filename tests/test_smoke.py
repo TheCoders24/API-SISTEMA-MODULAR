@@ -11,6 +11,7 @@ from fastapi.testclient import TestClient
         "/health/live",
         "/health/ready",
         "/productos/",
+        "/v1/productos/",
         "/categorias/",
         "/proveedores/",
         "/ventas/listar_ventas",

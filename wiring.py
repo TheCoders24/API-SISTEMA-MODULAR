@@ -37,6 +37,15 @@ def register_routers(app: FastAPI) -> None:
     for router in protegidos:
         app.include_router(router, dependencies=[Depends(get_current_active_user)])
 
+    # Alias versionados /v1 para las rutas de negocio.
+    for router in protegidos:
+        app.include_router(
+            router,
+            prefix="/v1",
+            dependencies=[Depends(get_current_active_user)],
+            include_in_schema=True,
+        )
+
     # /api-keys/validate es público y usa X-API-KEY; el resto ya exige JWT/scopes.
     app.include_router(api_key_router)
 

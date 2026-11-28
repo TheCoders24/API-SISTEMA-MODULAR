@@ -32,8 +32,9 @@ Credenciales:
 | 8 | `08_hardening.sql` | Login de aplicación, `refresh_tokens` y limpieza. |
 | 9 | `09_observability.sql` | Columnas estructuradas de logs e índices de FK. |
 | 10 | `10_monitoring.sql` | Permiso `VIEW SERVER PERFORMANCE STATE` para DMVs. |
-| 11 | `..\webSocket\infrastructure\database\triggers.sql` | Trigger que publica ventas en `message_queue`. |
-| 12 | `99_verify.sql` | Verificación final. |
+| 11 | `11_features.sql` | `api_key_usage` (auditoría de claves). |
+| 12 | `..\webSocket\infrastructure\database\triggers.sql` | Trigger que publica ventas en `message_queue`. |
+| 13 | `99_verify.sql` | Verificación final. |
 
 `04_queries.sql` contiene consultas de reportes (no crea objetos).
 
@@ -98,6 +99,8 @@ DATABASE_URL = mssql+aioodbc://localhost:1433/db_sistema_inventario?driver=ODBC+
 - Las API Keys se guardan hasheadas (SHA-256) en `dbo.api_keys`.
 - Rutas de logs: `GET /admin/logs/`, `GET /admin/logs/stats`, `GET /admin/logs/alerts`.
 - `GET /metrics` (Prometheus), `/health/live` y `/health/ready` con `SELECT 1` real.
+- Alias versionados `/v1/...` para las rutas de negocio; cada uso de scopes de
+  API Key se registra en `dbo.api_key_usage`.
 - `POST /auth/refresh` rota el JWT y `POST /auth/logout` revoca el `jti` en
   `dbo.token_revocations`; los tokens revocados dejan de funcionar.
 - Rate limit de 10 intentos de login por IP y minuto en `dbo.rate_limits`.
