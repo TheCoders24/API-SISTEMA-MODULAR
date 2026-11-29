@@ -58,6 +58,11 @@ def limpiar_datos_prueba() -> None:
         "DELETE FROM dbo.detalle_pedidos_proveedores",
         "DELETE FROM dbo.pedidos_proveedores",
         "DELETE FROM dbo.movimientos",
+        "DELETE FROM dbo.detalle_devoluciones",
+        "DELETE FROM dbo.devoluciones",
+        "DELETE FROM dbo.detalle_ventas",
+        "DELETE FROM dbo.ventas",
+        "DELETE FROM dbo.clientes",
     ]
     with conexion_pyodbc() as conn:
         cursor = conn.cursor()

@@ -161,6 +161,102 @@ async def listar_pedidos(
     return [dict(fila) for fila in resultado.mappings().all()]
 
 
+class DevolucionCreate(BaseModel):
+    venta_id: int
+    detalles: List[PedidoDetalle]
+    motivo: str = Field(..., min_length=3)
+
+
+@router.post("/devoluciones", status_code=status.HTTP_201_CREATED)
+async def crear_devolucion(
+    datos: DevolucionCreate,
+    current_user: dict = Depends(get_current_active_user),
+    _: dict = Depends(require_roles("vendedor", "admin")),
+    db: AsyncSession = Depends(get_db),
+):
+    import json
+
+    resultado = await db.execute(
+        sa.text(
+            """
+            EXEC dbo.usp_crear_devolucion
+                @venta_id = :venta_id,
+                @detalles = :detalles,
+                @motivo = :motivo,
+                @usuario_id = :usuario_id
+            """
+        ),
+        {
+            "venta_id": datos.venta_id,
+            "detalles": json.dumps([d.model_dump() for d in datos.detalles]),
+            "motivo": datos.motivo,
+            "usuario_id": int(current_user["sub"]),
+        },
+    )
+    devolucion_id = resultado.scalar_one()
+    await db.commit()
+    return {"devolucion_id": int(devolucion_id)}
+
+
+@router.get("/devoluciones")
+async def listar_devoluciones(
+    current_user: dict = Depends(get_current_active_user),
+    db: AsyncSession = Depends(get_db),
+):
+    resultado = await db.execute(
+        sa.text(
+            """
+            SELECT TOP (200) d.id, d.venta_id, d.fecha, d.motivo, d.estado
+            FROM dbo.devoluciones d ORDER BY d.fecha DESC
+            """
+        )
+    )
+    return [dict(fila) for fila in resultado.mappings().all()]
+
+
+class ClienteCreate(BaseModel):
+    nombre: str = Field(..., min_length=1)
+    email: Optional[str] = None
+    telefono: Optional[str] = None
+    direccion: Optional[str] = None
+
+
+@router.post("/clientes", status_code=status.HTTP_201_CREATED)
+async def crear_cliente(
+    datos: ClienteCreate,
+    current_user: dict = Depends(get_current_active_user),
+    _: dict = Depends(require_roles("vendedor", "admin")),
+    db: AsyncSession = Depends(get_db),
+):
+    resultado = await db.execute(
+        sa.text(
+            """
+            INSERT INTO dbo.clientes (nombre, email, telefono, direccion)
+            OUTPUT INSERTED.id
+            VALUES (:nombre, :email, :telefono, :direccion)
+            """
+        ),
+        datos.model_dump(),
+    )
+    cliente_id = resultado.scalar_one()
+    await db.commit()
+    return {"cliente_id": int(cliente_id)}
+
+
+@router.get("/clientes")
+async def listar_clientes(
+    current_user: dict = Depends(get_current_active_user),
+    db: AsyncSession = Depends(get_db),
+):
+    resultado = await db.execute(
+        sa.text(
+            "SELECT id, nombre, email, telefono FROM dbo.clientes "
+            "WHERE activo = 1 ORDER BY nombre"
+        )
+    )
+    return [dict(fila) for fila in resultado.mappings().all()]
+
+
 @router.get("/stock-bajo")
 async def stock_bajo(
     current_user: dict = Depends(get_current_active_user),

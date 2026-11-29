@@ -164,7 +164,12 @@ GO
 */
 CREATE OR ALTER PROCEDURE dbo.usp_realizar_venta
     @usuario_id INT = NULL,
-    @detalles   NVARCHAR(MAX)
+    @detalles   NVARCHAR(MAX),
+    @cliente_id INT = NULL,
+    @descuento  DECIMAL(10,2) = 0,
+    @impuesto   DECIMAL(10,2) = 0,
+    @forma_pago NVARCHAR(50) = NULL,
+    @notas      NVARCHAR(MAX) = NULL
 AS
 BEGIN
     SET NOCOUNT ON;
@@ -208,8 +213,10 @@ BEGIN
 
         DECLARE @venta_id INT;
 
-        INSERT INTO dbo.ventas (usuario_id, total)
-        VALUES (@usuario_id, 0);
+        INSERT INTO dbo.ventas
+            (usuario_id, total, cliente_id, descuento, impuesto, forma_pago, notas)
+        VALUES
+            (@usuario_id, 0, @cliente_id, @descuento, @impuesto, @forma_pago, @notas);
 
         SET @venta_id = CAST(SCOPE_IDENTITY() AS INT);
 
@@ -222,7 +229,7 @@ BEGIN
         SET total = x.total
         FROM dbo.ventas v
         CROSS APPLY (
-            SELECT SUM(cantidad * precio) AS total
+            SELECT SUM(cantidad * precio) - @descuento + @impuesto AS total
             FROM dbo.detalle_ventas
             WHERE venta_id = @venta_id
         ) x

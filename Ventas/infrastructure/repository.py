@@ -174,6 +174,11 @@ class SQLVentaRepository(VentaRepository):
         self,
         detalles: List[Dict[str, Any]],
         usuario_id: Optional[int] = None,
+        cliente_id: Optional[int] = None,
+        descuento: float = 0,
+        impuesto: float = 0,
+        forma_pago: Optional[str] = None,
+        notas: Optional[str] = None,
     ) -> Optional[Venta]:
         """Crea la venta, valida stock y descuenta inventario en una sola
         transacción de SQL Server (usp_realizar_venta)."""
@@ -191,9 +196,19 @@ class SQLVentaRepository(VentaRepository):
         result = await self.db.execute(
             sa.text(
                 "EXEC dbo.usp_realizar_venta "
-                "@usuario_id = :usuario_id, @detalles = :detalles"
+                "@usuario_id = :usuario_id, @detalles = :detalles, "
+                "@cliente_id = :cliente_id, @descuento = :descuento, "
+                "@impuesto = :impuesto, @forma_pago = :forma_pago, @notas = :notas"
             ),
-            {"usuario_id": usuario_id, "detalles": payload},
+            {
+                "usuario_id": usuario_id,
+                "detalles": payload,
+                "cliente_id": cliente_id,
+                "descuento": descuento,
+                "impuesto": impuesto,
+                "forma_pago": forma_pago,
+                "notas": notas,
+            },
         )
         venta_id = result.scalar_one()
         await self.db.commit()

@@ -75,6 +75,70 @@ def test_pedido_y_recepcion(client: TestClient, auth_headers):
     assert _stock() == inicial
 
 
+def test_clientes(client: TestClient, auth_headers):
+    creado = client.post(
+        "/inventario/clientes",
+        json={"nombre": "Cliente Prueba", "email": "cliente@pytest-example.com"},
+        headers=auth_headers,
+    )
+    assert creado.status_code == 201, creado.text
+    listado = client.get("/inventario/clientes", headers=auth_headers)
+    assert listado.status_code == 200
+    assert any(c["nombre"] == "Cliente Prueba" for c in listado.json())
+
+
+def test_anular_venta_repone_stock(client: TestClient, auth_headers):
+    inicial = _stock()
+    creada = client.post(
+        "/ventas/",
+        json={"detalles": [{"producto_id": 1, "cantidad": 1}]},
+        headers=auth_headers,
+    )
+    assert creada.status_code == 200, creada.text
+    assert _stock() == inicial - 1
+
+    anulada = client.post(
+        f"/ventas/{creada.json()['venta_id']}/anular", headers=auth_headers
+    )
+    assert anulada.status_code == 200, anulada.text
+    assert _stock() == inicial
+
+
+def test_devolucion_repone_stock(client: TestClient, auth_headers):
+    inicial = _stock()
+    creada = client.post(
+        "/ventas/",
+        json={"detalles": [{"producto_id": 1, "cantidad": 1}]},
+        headers=auth_headers,
+    )
+    assert creada.status_code == 200
+    venta_id = creada.json()["venta_id"]
+
+    devolucion = client.post(
+        "/inventario/devoluciones",
+        json={
+            "venta_id": venta_id,
+            "detalles": [{"producto_id": 1, "cantidad": 1, "precio": 100}],
+            "motivo": "Prueba de devolución",
+        },
+        headers=auth_headers,
+    )
+    assert devolucion.status_code == 201, devolucion.text
+    assert _stock() == inicial
+
+    listado = client.get("/inventario/devoluciones", headers=auth_headers)
+    assert listado.status_code == 200
+
+
+def test_auditoria_y_export_csv(client: TestClient, admin_headers, auth_headers):
+    auditoria = client.get("/admin/logs/auditoria", headers=admin_headers)
+    assert auditoria.status_code == 200, auditoria.text
+
+    csv_resp = client.get("/reportes/ventas/export", headers=auth_headers)
+    assert csv_resp.status_code == 200, csv_resp.text[:200]
+    assert "id,fecha,total" in csv_resp.text
+
+
 def test_listados_inventario(client: TestClient, auth_headers):
     for url in ("/inventario/movimientos", "/inventario/pedidos", "/inventario/stock-bajo"):
         respuesta = client.get(url, headers=auth_headers)

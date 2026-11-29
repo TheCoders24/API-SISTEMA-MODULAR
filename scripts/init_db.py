@@ -31,6 +31,7 @@ SCRIPTS = [
     "database/sqlserver/13_maintenance.sql",
     "database/sqlserver/14_indexes.sql",
     "database/sqlserver/15_inventory.sql",
+    "database/sqlserver/16_commercial.sql",
     "webSocket/infrastructure/database/triggers.sql",
 ]
 

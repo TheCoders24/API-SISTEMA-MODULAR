@@ -18,7 +18,14 @@ class VentaRepository(ABC):
 
     @abstractmethod
     def crear_venta_atomica(
-        self, detalles: List[Dict[str, Any]], usuario_id: Optional[int] = None
+        self,
+        detalles: List[Dict[str, Any]],
+        usuario_id: Optional[int] = None,
+        cliente_id: Optional[int] = None,
+        descuento: float = 0,
+        impuesto: float = 0,
+        forma_pago: Optional[str] = None,
+        notas: Optional[str] = None,
     ) -> Optional[Venta]:
         pass
 

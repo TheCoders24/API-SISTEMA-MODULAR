@@ -1,9 +1,15 @@
-from fastapi import APIRouter, Depends, HTTPException, Query, status, Body
+from fastapi import APIRouter, Depends, HTTPException, Query, status, Body, Response
 from typing import List, Optional, Dict, Any
 import logging
 from datetime import datetime
 from pydantic import BaseModel, Field
 
+import csv
+import io
+
+import sqlalchemy as sa
+
+from ....database.session import async_session
 from ...infrastructure.services.metricas_service import MetricasService
 from ...infrastructure.services.alertas_service import AlertasService
 from ...domain.entities.metricas import Periodo, Tendencia
@@ -363,3 +369,34 @@ async def test_endpoint():
         "message": "Rutas de métricas y alertas funcionando",
         "timestamp": datetime.now().isoformat()
     }
+
+
+@router.get("/reportes/ventas/export")
+async def exportar_ventas_csv():
+    """Exporta las ventas reales de SQL Server a CSV."""
+    async with async_session() as session:
+        resultado = await session.execute(
+            sa.text(
+                """
+                SELECT v.id, v.fecha, v.total, v.descuento, v.impuesto,
+                       v.estado, ISNULL(c.nombre, '') AS cliente
+                FROM dbo.ventas v
+                LEFT JOIN dbo.clientes c ON c.id = v.cliente_id
+                ORDER BY v.fecha DESC
+                """
+            )
+        )
+        filas = resultado.mappings().all()
+
+    buf = io.StringIO()
+    escritor = csv.writer(buf)
+    columnas = ("id", "fecha", "total", "descuento", "impuesto", "estado", "cliente")
+    escritor.writerow(columnas)
+    for fila in filas:
+        escritor.writerow([fila[c] for c in columnas])
+
+    return Response(
+        content=buf.getvalue(),
+        media_type="text/csv; charset=utf-8",
+        headers={"Content-Disposition": "attachment; filename=ventas.csv"},
+    )

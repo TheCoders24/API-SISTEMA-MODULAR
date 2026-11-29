@@ -13,7 +13,16 @@ class VentaService:
         self.venta_repository = venta_repository
         self.producto_repository = producto_repository
     
-    async def crear_venta(self, detalles: List[Dict[str, Any]], usuario_id: Optional[int] = None) -> Venta:
+    async def crear_venta(
+        self,
+        detalles: List[Dict[str, Any]],
+        usuario_id: Optional[int] = None,
+        cliente_id: Optional[int] = None,
+        descuento: float = 0,
+        impuesto: float = 0,
+        forma_pago: Optional[str] = None,
+        notas: Optional[str] = None,
+    ) -> Venta:
         """
         Crea la venta de forma atómica: validación de stock, inserción de
         cabecera/detalle y descuento de inventario ocurren en una sola
@@ -34,7 +43,13 @@ class VentaService:
                 )
 
         venta = await self.venta_repository.crear_venta_atomica(
-            detalles, usuario_id=usuario_id
+            detalles,
+            usuario_id=usuario_id,
+            cliente_id=cliente_id,
+            descuento=descuento,
+            impuesto=impuesto,
+            forma_pago=forma_pago,
+            notas=notas,
         )
         if venta is None:
             raise RuntimeError("No se pudo crear la venta")

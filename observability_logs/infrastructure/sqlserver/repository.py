@@ -635,6 +635,21 @@ class SQLServerLogRepository:
                 pass
         return alert
 
+    async def query_auditoria(self, limit: int = 100) -> List[Dict[str, Any]]:
+        async with async_session() as session:
+            resultado = await session.execute(
+                sa.text(
+                    """
+                    SELECT TOP (:limit) id, tabla_afectada, accion, id_registro,
+                           usuario_nombre, fecha, detalles
+                    FROM dbo.auditoria
+                    ORDER BY fecha DESC, id DESC
+                    """
+                ),
+                {"limit": limit},
+            )
+            return [dict(fila) for fila in resultado.mappings().all()]
+
     async def get_alerts(
         self,
         severity: Optional[str] = None,

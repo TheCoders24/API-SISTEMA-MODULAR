@@ -6,6 +6,7 @@ from typing import List, Optional
 from datetime import datetime, date
 
 from ...database.session import get_db
+from ...Login.auth import get_current_active_user
 from ...Roles_system.roles_system import require_roles
 from ..application.service import VentaService
 from ..application.dto import CrearVentaDTO, VentaResponseDTO, EstadisticasResponseDTO
@@ -103,7 +104,12 @@ async def crear_venta(
     try:
         venta = await venta_service.crear_venta(
             [detalle.model_dump() for detalle in venta_dto.detalles],
-            venta_dto.usuario_id
+            usuario_id=venta_dto.usuario_id,
+            cliente_id=venta_dto.cliente_id,
+            descuento=venta_dto.descuento,
+            impuesto=venta_dto.impuesto,
+            forma_pago=venta_dto.forma_pago,
+            notas=venta_dto.notas,
         )
         
         return {
@@ -123,6 +129,31 @@ async def crear_venta(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="Error al crear venta"
         )
+
+@router.post("/{venta_id}/anular")
+async def anular_venta(
+    venta_id: int,
+    venta_service: VentaService = Depends(get_venta_service),
+    current_user: dict = Depends(get_current_active_user),
+    _: dict = Depends(require_roles("vendedor", "admin")),
+    db: AsyncSession = Depends(get_db),
+):
+    """Anula la venta y repone el stock sin borrar el historial."""
+    from sqlalchemy import text
+
+    resultado = await db.execute(
+        text(
+            "EXEC dbo.usp_anular_venta @venta_id = :venta_id, "
+            "@usuario_id = :usuario_id"
+        ),
+        {"venta_id": venta_id, "usuario_id": int(current_user["sub"])},
+    )
+    anulada = resultado.scalar_one()
+    await db.commit()
+    if not anulada:
+        raise HTTPException(status_code=404, detail="Venta no encontrada")
+    return {"mensaje": "Venta anulada", "venta_id": venta_id}
+
 
 # ========== RUTAS CON PARÁMETROS (AL FINAL) ==========
 

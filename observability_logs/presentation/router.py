@@ -76,6 +76,16 @@ async def get_logs(
     }
 
 
+@router.get("/auditoria")
+async def get_auditoria(
+    limit: int = Query(100, ge=1, le=1000),
+    repository: SQLServerLogRepository = Depends(get_repository),
+):
+    """Bitácora de cambios (dbo.auditoria), solo administradores."""
+    filas = await repository.query_auditoria(limit)
+    return {"status": "success", "data": filas}
+
+
 @router.get("/stats")
 async def get_stats(
     current_user: dict = Depends(require_roles("vendedor", "admin")),
