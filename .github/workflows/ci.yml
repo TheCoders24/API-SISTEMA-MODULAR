@@ -64,8 +64,16 @@ jobs:
       - name: Verificar sintaxis
         run: python -m compileall -q .
 
+      # El esquema base es propiedad de los scripts T-SQL; Alembic solo
+      # versiona cambios futuros, por lo que `alembic check` es informativo.
       - name: Lint (informativo)
         run: ruff check . --exit-zero
 
+      - name: Tipos (informativo)
+        run: mypy . || true
+
+      - name: Migraciones (informativo)
+        run: alembic check || true
+
       - name: Pruebas con cobertura
-        run: python -m pytest -q --cov=. --cov-report=term-missing --cov-fail-under=20
+        run: python -m pytest -q --cov=. --cov-report=term-missing --cov-fail-under=40

@@ -29,7 +29,9 @@ if not DATABASE_URL:
 
 # Alembic usa el driver síncrono pyodbc.
 url = make_url(DATABASE_URL).set(drivername="mssql+pyodbc")
-config.set_main_option("sqlalchemy.url", url.render_as_string(hide_password=False))
+# configparser usa '%' como interpolación: escaparlo en la URL.
+url_str = url.render_as_string(hide_password=False).replace("%", "%%")
+config.set_main_option("sqlalchemy.url", url_str)
 
 target_metadata = Base.metadata
 
