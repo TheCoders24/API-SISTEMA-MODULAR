@@ -15,8 +15,11 @@ from pathlib import Path
 
 import pyodbc
 import pytest
+from dotenv import load_dotenv
 from fastapi.testclient import TestClient
 from sqlalchemy.engine import make_url
+
+load_dotenv()
 
 ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
