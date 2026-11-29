@@ -8,6 +8,8 @@ import csv
 import io
 
 import sqlalchemy as sa
+from reportlab.lib.pagesizes import letter
+from reportlab.pdfgen import canvas
 
 from ....database.session import async_session
 from ...infrastructure.services.metricas_service import MetricasService
@@ -399,4 +401,43 @@ async def exportar_ventas_csv():
         content=buf.getvalue(),
         media_type="text/csv; charset=utf-8",
         headers={"Content-Disposition": "attachment; filename=ventas.csv"},
+    )
+
+
+@router.get("/reportes/ventas/pdf")
+async def exportar_ventas_pdf():
+    """Exporta un resumen de ventas en PDF."""
+    async with async_session() as session:
+        resultado = await session.execute(
+            sa.text(
+                """
+                SELECT TOP (50) v.id, v.fecha, v.total, v.estado
+                FROM dbo.ventas v ORDER BY v.fecha DESC
+                """
+            )
+        )
+        filas = resultado.mappings().all()
+
+    buf = io.BytesIO()
+    pdf = canvas.Canvas(buf, pagesize=letter)
+    y = 750
+    pdf.setFont("Helvetica-Bold", 14)
+    pdf.drawString(50, y, "Reporte de ventas")
+    y -= 30
+    pdf.setFont("Helvetica", 9)
+    for fila in filas:
+        texto = (
+            f"#{fila['id']}  {fila['fecha']}  {fila['total']}  {fila['estado']}"
+        )
+        pdf.drawString(50, y, texto)
+        y -= 14
+        if y < 50:
+            pdf.showPage()
+            y = 750
+    pdf.save()
+
+    return Response(
+        content=buf.getvalue(),
+        media_type="application/pdf",
+        headers={"Content-Disposition": "attachment; filename=ventas.pdf"},
     )

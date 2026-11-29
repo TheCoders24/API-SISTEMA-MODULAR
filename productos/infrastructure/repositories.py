@@ -4,7 +4,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 import logging
 from ...productos.models.models import Producto 
 
-_COLUMNS = "id, nombre, descripcion, precio, stock, categoria_id, proveedor_id"
+_COLUMNS = (
+    "id, nombre, descripcion, precio, stock, categoria_id, proveedor_id, "
+    "sku, imagen_url, lote, fecha_caducidad, activo"
+)
 
 
 class ProductRepository:
@@ -42,15 +45,25 @@ class ProductRepository:
                     categoria_id        INT,
                     proveedor_id        INT,
                     fecha_creacion      DATETIME2(0),
-                    fecha_actualizacion DATETIME2(0)
+                    fecha_actualizacion DATETIME2(0),
+                    sku                 NVARCHAR(50),
+                    imagen_url          NVARCHAR(500),
+                    lote                NVARCHAR(100),
+                    fecha_caducidad     DATE,
+                    activo              BIT
                 );
 
-                INSERT INTO productos (nombre, descripcion, precio, stock, categoria_id, proveedor_id)
+                INSERT INTO productos
+                    (nombre, descripcion, precio, stock, categoria_id, proveedor_id,
+                     sku, imagen_url, lote, fecha_caducidad)
                 OUTPUT INSERTED.id, INSERTED.nombre, INSERTED.descripcion, INSERTED.precio,
                        INSERTED.stock, INSERTED.categoria_id, INSERTED.proveedor_id,
-                       INSERTED.fecha_creacion, INSERTED.fecha_actualizacion
+                       INSERTED.fecha_creacion, INSERTED.fecha_actualizacion,
+                       INSERTED.sku, INSERTED.imagen_url, INSERTED.lote,
+                       INSERTED.fecha_caducidad, INSERTED.activo
                 INTO @Inserted
-                VALUES (:nombre, :descripcion, :precio, :stock, :categoria_id, :proveedor_id);
+                VALUES (:nombre, :descripcion, :precio, :stock, :categoria_id, :proveedor_id,
+                        :sku, :imagen_url, :lote, :fecha_caducidad);
 
                 SELECT * FROM @Inserted;
             """),
@@ -97,7 +110,8 @@ class ProductRepository:
             # Whitelist: solo columnas permitidas.
             allowed_fields = {
                 "nombre", "descripcion", "precio", "stock",
-                "categoria_id", "proveedor_id",
+                "categoria_id", "proveedor_id", "sku", "imagen_url",
+                "lote", "fecha_caducidad",
             }
 
             for key, value in data.items():
@@ -120,14 +134,21 @@ class ProductRepository:
                     categoria_id        INT,
                     proveedor_id        INT,
                     fecha_creacion      DATETIME2(0),
-                    fecha_actualizacion DATETIME2(0)
+                    fecha_actualizacion DATETIME2(0),
+                    sku                 NVARCHAR(50),
+                    imagen_url          NVARCHAR(500),
+                    lote                NVARCHAR(100),
+                    fecha_caducidad     DATE,
+                    activo              BIT
                 );
 
                 UPDATE productos
                 SET {', '.join(set_clauses)}
                 OUTPUT INSERTED.id, INSERTED.nombre, INSERTED.descripcion, INSERTED.precio,
                        INSERTED.stock, INSERTED.categoria_id, INSERTED.proveedor_id,
-                       INSERTED.fecha_creacion, INSERTED.fecha_actualizacion
+                       INSERTED.fecha_creacion, INSERTED.fecha_actualizacion,
+                       INSERTED.sku, INSERTED.imagen_url, INSERTED.lote,
+                       INSERTED.fecha_caducidad, INSERTED.activo
                 INTO @Updated
                 WHERE id = :product_id;
 

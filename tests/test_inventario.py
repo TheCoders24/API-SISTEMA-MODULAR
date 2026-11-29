@@ -138,6 +138,14 @@ def test_auditoria_y_export_csv(client: TestClient, admin_headers, auth_headers)
     assert csv_resp.status_code == 200, csv_resp.text[:200]
     assert "id,fecha,total" in csv_resp.text
 
+    pdf = client.get("/reportes/ventas/pdf", headers=auth_headers)
+    assert pdf.status_code == 200
+    assert pdf.content.startswith(b"%PDF")
+
+    almacenes = client.get("/inventario/almacenes", headers=auth_headers)
+    assert almacenes.status_code == 200
+    assert any(a["nombre"] == "Principal" for a in almacenes.json())
+
 
 def test_listados_inventario(client: TestClient, auth_headers):
     for url in ("/inventario/movimientos", "/inventario/pedidos", "/inventario/stock-bajo"):

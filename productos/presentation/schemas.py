@@ -33,6 +33,10 @@ class ProductoBase(BaseModel):
         None, description="ID del proveedor asociado",
         json_schema_extra={"example": 1},
     )
+    sku: Optional[str] = Field(None, max_length=50, description="SKU del producto")
+    imagen_url: Optional[str] = Field(None, max_length=500)
+    lote: Optional[str] = Field(None, max_length=100)
+    fecha_caducidad: Optional[str] = Field(None, description="AAAA-MM-DD")
 
     @field_validator("nombre")
     @classmethod
@@ -53,6 +57,10 @@ class ProductoUpdate(BaseModel):
     stock: Optional[int] = Field(None, ge=0)
     categoria_id: Optional[int] = None
     proveedor_id: Optional[int] = None
+    sku: Optional[str] = Field(None, max_length=50)
+    imagen_url: Optional[str] = Field(None, max_length=500)
+    lote: Optional[str] = Field(None, max_length=100)
+    fecha_caducidad: Optional[str] = None
 
 
 class Producto(ProductoBase):

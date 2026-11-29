@@ -257,6 +257,20 @@ async def listar_clientes(
     return [dict(fila) for fila in resultado.mappings().all()]
 
 
+@router.get("/almacenes")
+async def listar_almacenes(
+    current_user: dict = Depends(get_current_active_user),
+    db: AsyncSession = Depends(get_db),
+):
+    resultado = await db.execute(
+        sa.text(
+            "SELECT id, nombre, direccion FROM dbo.almacenes "
+            "WHERE activo = 1 ORDER BY nombre"
+        )
+    )
+    return [dict(fila) for fila in resultado.mappings().all()]
+
+
 @router.get("/stock-bajo")
 async def stock_bajo(
     current_user: dict = Depends(get_current_active_user),
