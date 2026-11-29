@@ -1,6 +1,5 @@
 """Middleware global de trazabilidad: un único log por petición."""
 
-import os
 import time
 from typing import Optional
 
@@ -15,24 +14,7 @@ from ..domain.value_objects import generate_trace_id
 
 # Constantes de autenticación: se reutilizan las de Login.auth para no
 # duplicarsecretos ni configuración (firma verificada con jose.jwt).
-try:  # observability_logs importado como subpaquete del proyecto
-    from ...Login.auth import ALGORITHM, JWT_AUDIENCE, JWT_ISSUER, get_secret_key
-except Exception:  # pragma: no cover - rutas alternativas de importación
-    try:
-        from Login.auth import ALGORITHM, JWT_AUDIENCE, JWT_ISSUER, get_secret_key
-    except Exception:
-        # Último recurso: misma configuración que Login.auth, leída del entorno.
-        def get_secret_key() -> str:
-            if os.getenv("ENV", "development").lower() == "development":
-                return os.getenv("DEV_SECRET", "dev-secret-only-local")
-            secret = os.getenv("SECRET_KEY")
-            if not secret:
-                raise RuntimeError("SECRET_KEY no configurada en producción")
-            return secret
-
-        ALGORITHM = os.getenv("ALGORITHM", "HS256")
-        JWT_ISSUER = os.getenv("JWT_ISSUER", "inventory-api")
-        JWT_AUDIENCE = os.getenv("JWT_AUDIENCE", "inventory-client")
+from ...Login.auth import ALGORITHM, JWT_AUDIENCE, JWT_ISSUER, get_secret_key
 
 
 class ObservabilityMiddleware(BaseHTTPMiddleware):

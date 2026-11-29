@@ -15,7 +15,10 @@ def test_websocket_rechaza_token_invalido(client: TestClient):
 
 
 def test_websocket_acepta_token_valido(client: TestClient, auth_headers):
+    from jose import jwt
+
     token = auth_headers["Authorization"].split(" ", 1)[1]
-    with client.websocket_connect(f"/connect/1/general?token={token}") as ws:
+    user_id = jwt.get_unverified_claims(token)["sub"]
+    with client.websocket_connect(f"/connect/{user_id}/general?token={token}") as ws:
         mensaje = ws.receive_json()
         assert mensaje["type"] == "connection_established"

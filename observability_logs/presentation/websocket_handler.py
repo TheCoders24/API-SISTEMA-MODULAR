@@ -1,6 +1,12 @@
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect, Query
 from typing import Optional
 import asyncio
+
+import sqlalchemy as sa
+from jose import JWTError, jwt
+
+from ...Login.auth import ALGORITHM, JWT_AUDIENCE, JWT_ISSUER, get_secret_key
+from ...database.session import async_session
 from datetime import datetime, timezone
 # from infrastructure.websocket import WebSocketPublisher, SubscriptionType
 from ..infrastructure.websocket import WebSocketPublisher, SubscriptionType
@@ -12,14 +18,49 @@ publisher = WebSocketPublisher()
 _repository = SQLServerLogRepository()
 
 
+async def _autorizar_admin(websocket: WebSocket, token: Optional[str]) -> bool:
+    """Exige JWT válido, no revocado y con rol admin para WS de observabilidad."""
+    if not token:
+        await websocket.close(code=1008, reason="Token requerido")
+        return False
+    try:
+        payload = jwt.decode(
+            token,
+            get_secret_key(),
+            algorithms=[ALGORITHM],
+            audience=JWT_AUDIENCE,
+            issuer=JWT_ISSUER,
+        )
+    except JWTError:
+        await websocket.close(code=1008, reason="Token inválido")
+        return False
+
+    if payload.get("type") == "refresh" or "admin" not in (payload.get("roles") or []):
+        await websocket.close(code=4403, reason="Se requiere rol admin")
+        return False
+
+    async with async_session() as session:
+        revocado = await session.execute(
+            sa.text("SELECT 1 FROM dbo.token_revocations WHERE jti = :jti"),
+            {"jti": payload.get("jti")},
+        )
+        if revocado.first():
+            await websocket.close(code=1008, reason="Token revocado")
+            return False
+    return True
+
+
 @router.websocket("/logs")
 async def logs_websocket(
     websocket: WebSocket,
     type: str = Query("all"),
-    filter: Optional[str] = Query(None)
+    filter: Optional[str] = Query(None),
+    token: Optional[str] = Query(None),
 ):
-    """WebSocket para logs en tiempo real"""
-    
+    """WebSocket para logs en tiempo real (solo admin)."""
+    if not await _autorizar_admin(websocket, token):
+        return
+
     # Validar tipo de suscripción
     try:
         sub_type = SubscriptionType(type.lower())
@@ -39,8 +80,10 @@ async def logs_websocket(
 
 
 @router.websocket("/dashboard")
-async def dashboard_websocket(websocket: WebSocket):
-    """Dashboard en tiempo real con estadísticas reales de SQL Server."""
+async def dashboard_websocket(websocket: WebSocket, token: Optional[str] = Query(None)):
+    """Dashboard en tiempo real con estadísticas reales de SQL Server (solo admin)."""
+    if not await _autorizar_admin(websocket, token):
+        return
     await websocket.accept()
 
     try:

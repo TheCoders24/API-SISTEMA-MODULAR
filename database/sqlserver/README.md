@@ -34,8 +34,11 @@ Credenciales (nunca escribirlas en el repo):
 | 9 | `09_observability.sql` | Columnas estructuradas de logs e índices de FK. |
 | 10 | `10_monitoring.sql` | Permiso `VIEW SERVER PERFORMANCE STATE` para DMVs. |
 | 11 | `11_features.sql` | `api_key_usage` (auditoría de claves). |
-| 12 | `..\webSocket\infrastructure\database\triggers.sql` | Trigger que publica ventas en `message_queue`. |
-| 13 | `99_verify.sql` | Verificación final. |
+| 12 | `12_soft_delete.sql` | `productos.activo` (borrado lógico). |
+| 13 | `13_maintenance.sql` | Limpieza completa + job de SQL Agent + permisos BD. |
+| 14 | `14_indexes.sql` | Quitar índices duplicados/sin seeks. |
+| 15 | `..\webSocket\infrastructure\database\triggers.sql` | Trigger que publica ventas en `message_queue`. |
+| 16 | `99_verify.sql` | Verificación final. |
 
 `04_queries.sql` contiene consultas de reportes (no crea objetos).
 

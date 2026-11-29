@@ -97,6 +97,7 @@ class Producto(Base):
     stock = Column(Integer, nullable=False)
     categoria_id = Column(Integer, ForeignKey("categorias.id", ondelete="SET NULL"))
     proveedor_id = Column(Integer, ForeignKey("proveedores.id", ondelete="SET NULL"))
+    activo = Column(Boolean, default=True, server_default="1")
 
     categoria = relationship("Categoria", back_populates="productos")
     proveedor = relationship("Proveedor", back_populates="productos")

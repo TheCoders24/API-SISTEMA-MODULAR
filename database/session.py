@@ -10,13 +10,10 @@ from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine, async_sess
 BASE_DIR = Path(__file__).resolve().parent.parent
 load_dotenv(BASE_DIR / ".env")
 
-# SQL Server por defecto. Sobrescribe con DATABASE_URL en .env o en el entorno.
-DEFAULT_DATABASE_URL = (
-    "mssql+aioodbc://sa:ChangeMe!123@localhost:1433/db_sistema_inventario"
-    "?driver=ODBC+Driver+18+for+SQL+Server&TrustServerCertificate=yes"
-)
+from ..core.config import settings
 
-DATABASE_URL = os.getenv("DATABASE_URL", DEFAULT_DATABASE_URL)
+# Sin fallback: la configuración validada falla en arranque si falta DATABASE_URL.
+DATABASE_URL = settings.DATABASE_URL
 
 # Motor optimizado para alta concurrencia
 engine = create_async_engine(

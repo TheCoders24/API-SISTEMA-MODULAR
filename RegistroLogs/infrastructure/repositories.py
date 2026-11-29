@@ -19,26 +19,30 @@ def _utcnow() -> datetime:
 
 class BadAttemptRepository:
     async def increment(self, ip: str, route: str) -> None:
+        """UPSERT atómico: evita perder incrementos bajo concurrencia."""
+        ahora = _utcnow()
         async with async_session() as session:
-            attempt = await session.get(BadAttemptModel, {"ip": ip, "route": route})
-            now = _utcnow()
-            if attempt:
-                if attempt.window_expires_at and attempt.window_expires_at < now:
-                    attempt.attempts = 1
-                    attempt.window_expires_at = now + ATTEMPT_WINDOW
-                else:
-                    attempt.attempts += 1
-                attempt.last_attempt = now
-            else:
-                session.add(
-                    BadAttemptModel(
-                        ip=ip,
-                        route=route,
-                        attempts=1,
-                        window_expires_at=now + ATTEMPT_WINDOW,
-                        last_attempt=now,
-                    )
-                )
+            await session.execute(
+                sa.text(
+                    """
+                    MERGE dbo.bad_attempts WITH (HOLDLOCK) AS t
+                    USING (SELECT :ip AS ip, :route AS route, :now AS now) AS s
+                        ON t.ip = s.ip AND t.route = s.route
+                    WHEN MATCHED THEN
+                        UPDATE SET
+                            attempts = CASE WHEN t.window_expires_at < s.now THEN 1
+                                            ELSE t.attempts + 1 END,
+                            window_expires_at = CASE WHEN t.window_expires_at < s.now
+                                                     THEN DATEADD(MINUTE, 30, s.now)
+                                                     ELSE t.window_expires_at END,
+                            last_attempt = s.now
+                    WHEN NOT MATCHED THEN
+                        INSERT (ip, route, attempts, window_expires_at, last_attempt)
+                        VALUES (s.ip, s.route, 1, DATEADD(MINUTE, 30, s.now), s.now);
+                    """
+                ),
+                {"ip": ip, "route": route, "now": ahora},
+            )
             await session.commit()
 
     async def get_attempts(self, ip: str, route: str) -> int:

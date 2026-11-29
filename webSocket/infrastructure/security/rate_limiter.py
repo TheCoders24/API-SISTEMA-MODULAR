@@ -19,11 +19,7 @@ class RateLimiter:
 
         try:
             async with sqlserver_manager.get_connection() as conn:
-                await conn.execute(
-                    "DELETE FROM dbo.rate_limits WHERE period_end < :now",
-                    {"now": current_time},
-                )
-
+                # La limpieza de filas vencidas la hace el job de mantenimiento.
                 count = await conn.fetchval(
                     """
                     SELECT ISNULL(SUM([count]), 0)

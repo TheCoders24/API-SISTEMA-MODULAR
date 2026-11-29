@@ -25,7 +25,9 @@ from ..database.session import get_db
 load_dotenv()
 logger = logging.getLogger(__name__)
 
-ENV = os.getenv("ENV", "development").lower()
+from ..core.config import settings
+
+ENV = settings.ENVIRONMENT.lower()
 
 ALGORITHM = os.getenv("ALGORITHM", "HS256")
 JWT_ISSUER = os.getenv("JWT_ISSUER", "inventory-api")
@@ -36,18 +38,8 @@ JWT_AUDIENCE = os.getenv("JWT_AUDIENCE", "inventory-client")
 # SECRETOS (CRÍTICO)
 # -------------------------------------------------
 def get_secret_key() -> str:
-    """
-    Obtiene la clave secreta según el entorno.
-    En producción, si no existe, el sistema NO arranca.
-    """
-    if ENV == "development":
-        return os.getenv("DEV_SECRET", "dev-secret-only-local")
-
-    secret = os.getenv("SECRET_KEY")
-    if not secret:
-        raise RuntimeError("❌ SECRET_KEY no configurada en producción")
-
-    return secret
+    """Única fuente de verdad: la configuración validada de la aplicación."""
+    return settings.SECRET_KEY
 
 
 # -------------------------------------------------

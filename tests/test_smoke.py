@@ -16,9 +16,7 @@ from fastapi.testclient import TestClient
         "/proveedores/",
         "/ventas/listar_ventas",
         "/metricas/dashboard",
-        "/admin/logs/",
         "/api-keys/stats",
-        "/monitoring/connection-stats",
         "/v2/test/hello",
     ],
 )
@@ -31,6 +29,17 @@ def test_health_reporta_sql_server(client: TestClient):
     data = client.get("/health").json()
     assert data["status"] == "ok"
     assert data["sql_server"] is True
+
+
+def test_endpoints_admin(client: TestClient, admin_headers):
+    for url in ("/admin/logs/", "/monitoring/connection-stats"):
+        respuesta = client.get(url, headers=admin_headers)
+        assert respuesta.status_code == 200, f"{url}: {respuesta.text}"
+
+
+def test_admin_requerido(client: TestClient, auth_headers):
+    assert client.get("/admin/logs/", headers=auth_headers).status_code == 403
+    assert client.get("/monitoring/connection-stats", headers=auth_headers).status_code == 403
 
 
 def test_metrics_prometheus(client: TestClient):

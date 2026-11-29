@@ -6,6 +6,7 @@ Mantiene `main.py` delgado y evita duplicar dependencias de autenticación.
 from fastapi import Depends, FastAPI
 
 from .Login.auth import get_current_active_user
+from .Roles_system.roles_system import require_roles
 from .Login.routes import router as login_router
 from .api_keys.presentation.router import api_key_router
 from .categoria.presentation.routes.categoria_router import categoria_router
@@ -49,9 +50,16 @@ def register_routers(app: FastAPI) -> None:
     # /api-keys/validate es público y usa X-API-KEY; el resto ya exige JWT/scopes.
     app.include_router(api_key_router)
 
-    app.include_router(logs_router, dependencies=[Depends(get_current_active_user)])
+    app.include_router(
+        logs_router,
+        dependencies=[Depends(get_current_active_user), Depends(require_roles("admin"))],
+    )
     app.include_router(ws_router)
 
     app.include_router(websocket_router)
-    app.include_router(monitoring_router, prefix="/monitoring")
+    app.include_router(
+        monitoring_router,
+        prefix="/monitoring",
+        dependencies=[Depends(get_current_active_user), Depends(require_roles("admin"))],
+    )
     app.include_router(v2_router, prefix="/v2")

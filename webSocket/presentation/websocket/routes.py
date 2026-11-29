@@ -5,6 +5,7 @@ import uuid
 import json
 import asyncio
 import logging
+from ....Roles_system.roles_system import require_roles
 from ...infrastructure.websocket.manager import ws_manager
 from ...infrastructure.security.websocket_auth import websocket_auth
 from ...application.notification_service import NotificationService, get_notification_service
@@ -37,7 +38,8 @@ router = websocket_router
 @websocket_router.post("/websocket/admin/broadcast")
 async def admin_broadcast(
     broadcast_data: BroadcastRequest,
-    notification_service: NotificationService = Depends(get_notification_service)
+    notification_service: NotificationService = Depends(get_notification_service),
+    admin: dict = Depends(require_roles("admin")),
 ):
     """Broadcast avanzado para administradores"""
     try:
@@ -113,6 +115,16 @@ async def websocket_endpoint(
 
     authenticated, payload = await websocket_auth.authenticate_websocket(websocket, token)
     if not authenticated:
+        return
+
+    # El usuario de la URL debe corresponder al token y los canales admin
+    # están reservados al rol administrador.
+    sub = str((payload or {}).get("sub", ""))
+    if user_id != sub and "admin" not in (payload or {}).get("roles", []):
+        await websocket.close(code=4403, reason="user_id no coincide con el token")
+        return
+    if channel.startswith("admin_") and "admin" not in (payload or {}).get("roles", []):
+        await websocket.close(code=4403, reason="Canal reservado a administradores")
         return
 
     metadata = {"user_id": user_id, **(payload or {})}
@@ -197,7 +209,8 @@ async def get_connection_stats():
 async def send_to_user(
     user_id: str,
     message: Dict[str, Any],
-    notification_service: NotificationService = Depends(get_notification_service)
+    notification_service: NotificationService = Depends(get_notification_service),
+    admin: dict = Depends(require_roles("admin")),
 ):
     """Enviar mensaje a un usuario específico"""
     try:
@@ -236,7 +249,8 @@ async def send_to_user(
 @websocket_router.delete("/websocket/disconnect-user/{user_id}")
 async def disconnect_user(
     user_id: str,
-    background_tasks: BackgroundTasks
+    background_tasks: BackgroundTasks,
+    admin: dict = Depends(require_roles("admin")),
 ):
     """Desconectar a un usuario específico"""
     try:
@@ -300,7 +314,11 @@ async def list_active_channels():
         raise HTTPException(status_code=500, detail=error_msg)
 
 @websocket_router.delete("/websocket/channels/{channel_name}")
-async def close_channel(channel_name: str, background_tasks: BackgroundTasks):
+async def close_channel(
+    channel_name: str,
+    background_tasks: BackgroundTasks,
+    admin: dict = Depends(require_roles("admin")),
+):
     """Forzar cierre de un canal"""
     try:
         if channel_name not in ws_manager.active_connections:
@@ -392,7 +410,11 @@ async def user_connection_info(user_id: str):
 
 # 4. Mensajería Avanzada
 @websocket_router.post("/websocket/messages/bulk")
-async def bulk_messages(messages: List[Dict[str, Any]], background_tasks: BackgroundTasks):
+async def bulk_messages(
+    messages: List[Dict[str, Any]],
+    background_tasks: BackgroundTasks,
+    admin: dict = Depends(require_roles("admin")),
+):
     """Enviar mensajes masivos a múltiples usuarios"""
     try:
         sent_count = 0
@@ -435,7 +457,8 @@ async def bulk_messages(messages: List[Dict[str, Any]], background_tasks: Backgr
 async def schedule_message(
     message_data: Dict[str, Any],
     background_tasks: BackgroundTasks,
-    schedule_time: datetime = Query(None)
+    schedule_time: datetime = Query(None),
+    admin: dict = Depends(require_roles("admin")),
 ):
     """Programar mensaje para envío futuro"""
     try:
@@ -518,7 +541,10 @@ async def performance_metrics():
 
 # 6. Sistema de Notificaciones
 @websocket_router.post("/websocket/notifications/system")
-async def system_notification(notification: Dict[str, Any]):
+async def system_notification(
+    notification: Dict[str, Any],
+    admin: dict = Depends(require_roles("admin")),
+):
     """Enviar notificación del sistema a todos los usuarios"""
     try:
         system_message = {
@@ -580,7 +606,9 @@ async def detailed_health_check():
 
 # 8. Backup y Restore
 @websocket_router.get("/websocket/backup/export")
-async def export_configuration():
+async def export_configuration(
+    admin: dict = Depends(require_roles("admin")),
+):
     """Exportar configuración actual del WebSocket"""
     try:
         config = {

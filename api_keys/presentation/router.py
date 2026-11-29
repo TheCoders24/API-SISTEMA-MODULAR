@@ -43,8 +43,12 @@ async def create_api_key(
     service: APIKeyService = Depends(get_api_key_service),
 ):
     try:
+        user_id = data.user_id
+        if "admin" not in (current_user.get("roles") or []):
+            user_id = str(current_user["sub"])
+
         return await service.create_key(
-            user_id=data.user_id,
+            user_id=user_id,
             permissions=data.permissions,
             expires_in_days=data.expires_in_days,
             name=data.name,

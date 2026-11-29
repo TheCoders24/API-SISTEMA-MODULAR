@@ -97,7 +97,7 @@ async def lifespan(app: FastAPI):
 app = FastAPI(
     title="API Inventario - Sistema Modular",
     version="2.0.0",
-    debug=settings.ENVIRONMENT == "development",
+    debug=settings.DEBUG,
     lifespan=lifespan,
 )
 

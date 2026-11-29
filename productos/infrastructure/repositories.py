@@ -23,7 +23,7 @@ class ProductRepository:
     
     async def get_by_name(self, nombre: str):
         result = await self.db.execute(
-            sa.text(f"SELECT {_COLUMNS} FROM productos WHERE nombre = :nombre"),
+            sa.text(f"SELECT {_COLUMNS} FROM productos WHERE nombre = :nombre AND activo = 1"),
             {"nombre": nombre}
         )
         return result.fetchone()
@@ -63,6 +63,7 @@ class ProductRepository:
             result = await self.db.execute(
                 sa.text(
                     f"SELECT {_COLUMNS} FROM productos "
+                    "WHERE activo = 1 "
                     "ORDER BY id OFFSET :skip ROWS FETCH NEXT :limit ROWS ONLY"
                 ),
                 {"skip": skip, "limit": limit},
@@ -74,12 +75,13 @@ class ProductRepository:
             raise Exception(f"Error al obtener productos: {str(e)}")
         
     async def delete(self, id: int) -> bool:
+        """Borrado lógico: conserva el historial de ventas."""
         try:
-            product = await self.db.get(Producto, id)
-            if not product:
-                return False
-            await self.db.delete(product)
-            return True
+            result = await self.db.execute(
+                sa.text("UPDATE productos SET activo = 0 WHERE id = :id AND activo = 1"),
+                {"id": id},
+            )
+            return result.rowcount > 0
         except Exception as e:
             logging.error(f"Error al eliminar el producto: {str(e)}")
             await self.db.rollback()

@@ -27,13 +27,20 @@ SCRIPTS = [
     "database/sqlserver/09_observability.sql",
     "database/sqlserver/10_monitoring.sql",
     "database/sqlserver/11_features.sql",
+    "database/sqlserver/12_soft_delete.sql",
+    "database/sqlserver/13_maintenance.sql",
+    "database/sqlserver/14_indexes.sql",
     "webSocket/infrastructure/database/triggers.sql",
 ]
 
 HOST = os.getenv("MSSQL_HOST", "localhost")
 PORT = int(os.getenv("MSSQL_PORT", "1433"))
 USER = os.getenv("MSSQL_USER", "sa")
-PASSWORD = os.getenv("MSSQL_PASSWORD", "12345")
+PASSWORD = os.getenv("MSSQL_SA_PASSWORD") or os.getenv("MSSQL_PASSWORD")
+if not PASSWORD:
+    raise RuntimeError(
+        "Define MSSQL_SA_PASSWORD (o MSSQL_PASSWORD) antes de ejecutar init_db.py"
+    )
 DATABASE = os.getenv("MSSQL_DATABASE", "db_sistema_inventario")
 
 
@@ -41,7 +48,7 @@ def conectar(base: str = "master"):
     cadena = (
         f"DRIVER={{ODBC Driver 18 for SQL Server}};"
         f"SERVER={HOST},{PORT};DATABASE={base};UID={USER};PWD={PASSWORD};"
-        "TrustServerCertificate=yes;Encrypt=no"
+        "TrustServerCertificate=yes;Encrypt=yes"
     )
     return pyodbc.connect(cadena, autocommit=True, timeout=30)
 

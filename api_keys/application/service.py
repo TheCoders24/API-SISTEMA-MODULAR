@@ -10,6 +10,8 @@ import secrets
 from datetime import datetime, timedelta
 from typing import Any, Dict, List, Optional
 
+from fastapi import HTTPException, status
+
 from ..domain.entities import APIKeyEntity
 from ..domain.repository import APIKeyRepository
 
@@ -42,11 +44,20 @@ class APIKeyService:
         hashed_key = hashlib.sha256(raw_key.encode("utf-8")).hexdigest()
         now = datetime.now()
 
+        scopes = list(permissions or ["default"])
+        permitidos = {"default", "read", "write", "manage:api_keys", "admin"}
+        no_validos = [s for s in scopes if s not in permitidos]
+        if no_validos:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail=f"Scopes no permitidos: {', '.join(no_validos)}",
+            )
+
         entity = APIKeyEntity(
             id=None,
             user_id=str(user_id),
             hashed_key=hashed_key,
-            permissions=list(permissions or ["default"]),
+            permissions=scopes,
             created_at=now,
             expires_at=now + timedelta(days=expires_in_days),
             is_active=True,

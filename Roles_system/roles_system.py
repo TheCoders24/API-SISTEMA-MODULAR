@@ -80,7 +80,7 @@ def require_scopes(*scopes: str):
             permisos = json.loads(fila["permissions"] or "[]")
         except ValueError:
             permisos = []
-        if not any(scope in permisos for scope in scopes) and "admin" not in permisos:
+        if not any(scope in permisos for scope in scopes):
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail="API Key sin permisos suficientes",

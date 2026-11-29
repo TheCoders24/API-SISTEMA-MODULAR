@@ -13,6 +13,7 @@ from ..api_keys.infrastructure.repository import SQLServerAPIKeyRepository
 from ..api_keys.presentation.schemas import APIKeyCreate
 from ..database.session import get_db
 from ..core.config import settings
+from ..Roles_system.roles_system import get_user_roles
 from .auth import (
     authenticate_user,
     consume_refresh_token,
@@ -140,12 +141,14 @@ async def register_user(
         )
 
         # 5️⃣ Crear JWT
+        roles = await get_user_roles(str(new_user["id"]), db)
         access_token = create_access_token(
             data={
                 "sub": str(new_user["id"]),
                 "email": new_user["email"],
                 "nombre": new_user["nombre"],
-                "is_active": True
+                "is_active": True,
+                "roles": roles,
             },
             expires_delta=timedelta(
                 minutes=get_token_expiration_minutes()
@@ -183,48 +186,42 @@ async def register_user(
 # LOGIN
 # ==============================================================
 
-async def _verificar_rate_limit(db: AsyncSession, ip: str) -> None:
-    """Máximo 10 intentos de login por IP en 1 minuto (dbo.rate_limits)."""
+async def _verificar_rate_limit(db: AsyncSession, ip: str, email: str) -> None:
+    """Máximo 10 intentos por IP+cuenta en 1 minuto, de forma atómica."""
     ahora = datetime.now(timezone.utc).replace(tzinfo=None)
-    fila = await db.execute(
+    identifier = f"{ip}:{email.lower().strip()}"
+    resultado = await db.execute(
         sa.text(
             """
-            SELECT TOP (1) id, count, period_end
-            FROM dbo.rate_limits
-            WHERE identifier = :ip AND event_type = N'login'
-            ORDER BY id DESC
+            SET NOCOUNT ON;
+
+            MERGE dbo.rate_limits WITH (HOLDLOCK) AS t
+            USING (SELECT :identifier AS identifier, :now AS now) AS s
+                ON t.identifier = s.identifier AND t.event_type = N'login'
+            WHEN MATCHED THEN
+                UPDATE SET
+                    count = CASE WHEN t.period_end >= s.now THEN t.count + 1 ELSE 1 END,
+                    period_start = CASE WHEN t.period_end >= s.now THEN t.period_start ELSE s.now END,
+                    period_end = CASE WHEN t.period_end >= s.now THEN t.period_end
+                                      ELSE DATEADD(MINUTE, 1, s.now) END
+            WHEN NOT MATCHED THEN
+                INSERT (identifier, event_type, count, period_start, period_end)
+                VALUES (s.identifier, N'login', 1, s.now, DATEADD(MINUTE, 1, s.now));
+
+            SELECT count FROM dbo.rate_limits
+            WHERE identifier = :identifier AND event_type = N'login';
             """
         ),
-        {"ip": ip},
+        {"identifier": identifier, "now": ahora},
     )
-    registro = fila.mappings().first()
-
-    if registro and registro["period_end"] > ahora:
-        if registro["count"] >= 10:
-            raise HTTPException(
-                status_code=status.HTTP_429_TOO_MANY_REQUESTS,
-                detail="Demasiados intentos de login. Intenta de nuevo en un minuto.",
-            )
-        await db.execute(
-            sa.text("UPDATE dbo.rate_limits SET count = count + 1 WHERE id = :id"),
-            {"id": registro["id"]},
-        )
-    else:
-        await db.execute(
-            sa.text(
-                """
-                INSERT INTO dbo.rate_limits
-                    (identifier, event_type, count, period_start, period_end)
-                VALUES (:ip, N'login', 1, :inicio, :fin)
-                """
-            ),
-            {
-                "ip": ip,
-                "inicio": ahora,
-                "fin": ahora + timedelta(minutes=1),
-            },
-        )
+    intentos = int(resultado.scalar_one())
     await db.commit()
+
+    if intentos > 10:
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail="Demasiados intentos de login. Intenta de nuevo en un minuto.",
+        )
 
 
 @router.post("/login", response_model=Token)
@@ -235,7 +232,7 @@ async def login_for_access_token(
     db: AsyncSession = Depends(get_db)
 ):
     ip = request.client.host if request.client else "unknown"
-    await _verificar_rate_limit(db, ip)
+    await _verificar_rate_limit(db, ip, form_data.email)
 
     user = await authenticate_user(
         db,
@@ -256,27 +253,21 @@ async def login_for_access_token(
             detail="Usuario inactivo"
         )
 
+    roles = await get_user_roles(str(user["id"]), db)
     access_token = create_access_token(
         data={
             "sub": str(user["id"]),
             "email": user["email"],
             "nombre": user["nombre"],
-            "is_active": user["is_active"]
+            "is_active": user["is_active"],
+            "roles": roles,
         },
         expires_delta=timedelta(
             minutes=get_token_expiration_minutes()
         )
     )
 
-    # Cookie segura (opcional)
-    response.set_cookie(
-        key="session_token",
-        value=access_token,
-        httponly=True,
-        secure=settings.ENVIRONMENT == "production",
-        samesite="strict",
-        max_age=get_token_expiration_minutes() * 60
-    )
+    # El JWT se entrega solo en el body: no se establece cookie session_token.
 
     refresh = create_refresh_token({"sub": str(user["id"])})
     await store_refresh_token(db, user["id"], refresh)
@@ -426,12 +417,14 @@ async def refresh_access_token(
             detail="Usuario inactivo",
         )
 
+    roles = await get_user_roles(str(usuario_db["id"]), db)
     access = create_access_token(
         data={
             "sub": str(usuario_db["id"]),
             "email": usuario_db["email"],
             "nombre": usuario_db["nombre"],
             "is_active": bool(usuario_db["is_active"]),
+            "roles": roles,
         },
         expires_delta=timedelta(minutes=get_token_expiration_minutes()),
     )

@@ -64,22 +64,15 @@ class ConnectionManager:
         try:
             async with async_session() as session:
                 result = await session.execute(
-                    text("""
-                        SELECT COUNT(*)
-                        FROM sys.dm_exec_sessions
-                        WHERE is_user_process = 1 AND database_id = DB_ID()
-                    """)
+                    text("SELECT COUNT(*) FROM dbo.user_sessions WHERE is_active = 1")
                 )
                 total_connections = result.scalar() or 0
 
                 result = await session.execute(
                     text("""
-                        SELECT COUNT(*)
-                        FROM sys.dm_exec_sessions s
-                        LEFT JOIN sys.dm_exec_requests r ON r.session_id = s.session_id
-                        WHERE s.is_user_process = 1
-                          AND s.database_id = DB_ID()
-                          AND r.session_id IS NULL
+                        SELECT COUNT(*) FROM dbo.user_sessions
+                        WHERE is_active = 1
+                          AND last_activity < DATEADD(MINUTE, -5, SYSUTCDATETIME())
                     """)
                 )
                 idle_connections = result.scalar() or 0

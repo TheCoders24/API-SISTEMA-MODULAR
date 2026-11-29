@@ -1,16 +1,16 @@
 from pydantic import field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from typing import List, Optional
-import secrets
 
 class Settings(BaseSettings):
     # Base
     PROJECT_NAME: str = "Sistema de Inventario y WebSocket"
     VERSION: str = "1.0.0"
     ENVIRONMENT: str = "production"
+    DEBUG: bool = False
 
     # Security
-    SECRET_KEY: str = secrets.token_urlsafe(32)
+    SECRET_KEY: str
     DEV_SECRET: Optional[str] = None
     ALGORITHM: str = "HS256"
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 30
@@ -18,10 +18,7 @@ class Settings(BaseSettings):
     REFRESH_TOKEN_EXPIRE_DAYS: int = 7
 
     # Database (SQL Server: mssql+aioodbc://...)
-    DATABASE_URL: Optional[str] = None
-    SQLALCHEMY_DATABASE_URL: Optional[str] = None
-    MONGODB_URL_DATABASE: Optional[str] = None
-    MONGO_URI_APIKEYS: Optional[str] = None
+    DATABASE_URL: str
     DB_POOL_MIN: int = 1
     DB_POOL_MAX: int = 20
 
@@ -47,11 +44,11 @@ class Settings(BaseSettings):
 
     @model_validator(mode="after")
     def _validar_entorno(self):
-        if self.ENVIRONMENT == "production":
+        if self.ENVIRONMENT not in {"development", "local"}:
             if self.CORS_ORIGINS == ["*"]:
-                raise ValueError("CORS_ORIGINS no puede ser '*' en producción")
+                raise ValueError("CORS_ORIGINS no puede ser '*' fuera de desarrollo")
             if any(origin.startswith("http://") for origin in self.CORS_ORIGINS):
-                raise ValueError("CORS_ORIGINS debe usar HTTPS en producción")
+                raise ValueError("CORS_ORIGINS debe usar HTTPS fuera de desarrollo")
         return self
 
     model_config = SettingsConfigDict(
