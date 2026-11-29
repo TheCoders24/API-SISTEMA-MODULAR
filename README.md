@@ -1,80 +1,293 @@
-# API Sistema Modular de Inventario
+# API Sistema Modular de Inventario — Guía de ejecución
 
-API REST (FastAPI) de inventario, ventas y observabilidad, con **SQL Server**
-como único almacén (no hay MongoDB ni PostgreSQL).
+API REST (FastAPI) de inventario, ventas, usuarios y observabilidad.
+**Toda la persistencia está en una sola base de datos SQL Server** (`db_sistema_inventario`):
+no hay MongoDB ni PostgreSQL.
 
-## Arranque rápido
+---
+
+## 1. Requisitos previos
+
+| Herramienta | Versión | Para qué |
+|---|---|---|
+| Python | 3.12 | Ejecutar la API y los scripts |
+| SQL Server | 2019+ (local o Docker) | Base de datos |
+| ODBC Driver 18 for SQL Server | 18 | Driver usado por `aioodbc` / `pyodbc` |
+| Git | cualquiera | Clonar el repositorio |
+
+Instalar ODBC Driver 18:
+
+- Windows: <https://learn.microsoft.com/sql/connect/odbc/download-odbc-driver-for-sql-server>
+- Ubuntu/Debian:
+  ```bash
+  curl -sSL https://packages.microsoft.com/keys/microsoft.asc | sudo gpg --dearmor -o /usr/share/keyrings/microsoft-prod.gpg
+  curl -sSL https://packages.microsoft.com/config/ubuntu/22.04/prod.list | sudo tee /etc/apt/sources.list.d/mssql-release.list
+  sudo apt-get update
+  sudo ACCEPT_EULA=Y apt-get install -y msodbcsql18 unixodbc-dev
+  ```
+
+---
+
+## 2. Clonar e instalar dependencias
 
 ```powershell
-pip install -r requirements-dev.txt
-uvicorn run:app --reload
+git clone <URL_DEL_REPOSITORIO>
+cd API-SISTEMA-MODULAR
+
+python -m venv .venv
+.\.venv\Scripts\Activate.ps1          # Linux/macOS: source .venv/bin/activate
+
+pip install -r requirements-dev.txt   # runtime + pytest/ruff/mypy/alembic
 ```
 
-- Swagger: <http://127.0.0.1:8000/docs>
-- Health: <http://127.0.0.1:8000/health>
-- Métricas Prometheus: <http://127.0.0.1:8000/metrics>
+> Para producción alcanza con `pip install -r requirements.txt`.
 
-`run.py` instala un paquete sintético (`inventario`) para que los imports
-relativos funcionen; no ejecutar `python main.py` directamente.
+---
 
-Con Docker (requiere variables de entorno):
+## 3. Configurar variables de entorno
+
+Copiar la plantilla y ajustar:
 
 ```powershell
-$env:MSSQL_SA_PASSWORD = "tu-password-sa"
-$env:APP_DB_PASSWORD = "password-del-login-inventario_app"
-$env:SECRET_KEY = "clave-larga-y-aleatoria-de-al-menos-32-caracteres"
-docker compose up --build
+copy .env.example .env
 ```
 
-## Base de datos
+Contenido mínimo de `.env` (valores de ejemplo para desarrollo local):
 
-Scripts T-SQL en `database/sqlserver/` (`00` a `17`) y guía completa en
-[`database/sqlserver/README.md`](database/sqlserver/README.md).
-Para recrear la BD desde cero:
+```env
+DATABASE_URL = mssql+aioodbc://inventario_app:InventarioApp!2026@localhost:1433/db_sistema_inventario?driver=ODBC+Driver+18+for+SQL+Server&Encrypt=yes&TrustServerCertificate=yes
+ENV=development
+ENVIRONMENT=development
+SECRET_KEY=claveLargaYAleatoriaDeAlMenos32Caracteres2026
+CORS_ORIGINS=["http://localhost:3000"]
+```
+
+Reglas importantes:
+
+- `SECRET_KEY` debe tener **≥ 32 caracteres** y no contener la palabra `cambia`; si no, la app no arranca.
+- `DATABASE_URL` es obligatoria: no hay fallback inseguro.
+- Si `ENVIRONMENT` no es `development`, `CORS_ORIGINS` debe ser una lista explícita con HTTPS.
+- Para producción cambiar la contraseña del login `inventario_app` y el `SECRET_KEY`.
+
+---
+
+## 4. Crear la base de datos
+
+### Opción A: SQL Server local (recomendado para desarrollo)
+
+La API se conecta con el login de aplicación `inventario_app`, pero para crear
+los logins y el esquema hace falta `sa`.
 
 ```powershell
 $env:MSSQL_SA_PASSWORD = "12345"
 python scripts/init_db.py
 ```
 
-## Módulos
+Ese script ejecuta en orden los archivos `database/sqlserver/00_*.sql` … `17_*.sql`
+y el trigger de `webSocket/infrastructure/database/triggers.sql`.
 
-| Módulo | Funcción |
-|---|---|
-| `Login/` | Registro, login, JWT, refresh/logout y revocación. |
-| `api_keys/` | API Keys hasheadas con scopes. |
-| `productos/`, `categoria/`, `proveedores/` | Catálogo (borrado lógico de productos). |
-| `Ventas/` | Ventas atómicas, anulación y devoluciones. |
-| `inventario/` | Movimientos, stock mínimo, pedidos, recepciones, almacenes, clientes. |
-| `reportes/`, `metricas/` | Dashboards reales, export CSV y PDF. |
-| `observability_logs/` | Logs estructurados, alertas y auditoría. |
-| `webSocket/`, `monitoring/` | Notificaciones en tiempo real y DMVs ámbito-BD. |
-| `Roles_system/` | RBAC por roles y scopes de API Key. |
+Credenciales por defecto:
 
-## Seguridad
+| Uso | Usuario | Contraseña |
+|---|---|---|
+| Bootstrap (solo init) | `sa` | `12345` |
+| Aplicación | `inventario_app` | `InventarioApp!2026` |
+| Base de datos | — | `db_sistema_inventario` |
 
-- Login de aplicación `inventario_app` (nunca `sa` desde la API).
-- JWT con `iss`/`aud`/`jti`, refresh rotatorio y revocación en SQL Server.
-- RBAC: los endpoints de administración exigen rol `admin`.
-- Rate limit de login por IP+cuenta y bloqueo de IPs sospechosas.
-- Secretos configurados por entorno; ver `.env.example`.
+> Si cambias la contraseña de `inventario_app` en `08_hardening.sql`, actualiza
+> también `DATABASE_URL` en `.env` y `APP_DB_PASSWORD` en Docker.
 
-## Calidad
+Verificación rápida:
 
 ```powershell
-python -m compileall -q .
-python -m pytest -q
-ruff check .
-mypy .
+sqlcmd -S localhost -U inventario_app -P "InventarioApp!2026" -C -d db_sistema_inventario -Q "SELECT COUNT(*) AS tablas FROM sys.tables;"
 ```
 
-CI (`.github/workflows/ci.yml`) ejecuta compileall y pytest con cobertura
-mínima del 40% (bloqueante). `ruff`, `mypy` y `alembic check` son informativos:
-el esquema base es propiedad de los scripts T-SQL y Alembic solo versiona
-cambios futuros.
+Debe devolver un número cercano a 30 tablas.
 
-## Estado
+### Opción B: Docker Compose (levanta SQL Server + BD + API)
 
-Plan de mejoras ejecutado en oleadas: seguridad, arquitectura, observabilidad,
-tests/DevOps, operación de inventario, comercialización y escala. Los commits
-están en la rama `main`.
+```powershell
+$env:MSSQL_SA_PASSWORD = "12345"
+$env:APP_DB_PASSWORD = "InventarioApp!2026"
+$env:SECRET_KEY = "claveLargaYAleatoriaDeAlMenos32Caracteres2026"
+
+docker compose up --build
+```
+
+El servicio `db-init` crea la base y espera a `sqlserver`; después arranca `api`
+en `http://localhost:8000`. Para ver logs:
+
+```powershell
+docker compose logs -f api
+```
+
+---
+
+## 5. Arrancar la API (sin Docker)
+
+```powershell
+uvicorn run:app --reload --host 0.0.0.0 --port 8000
+```
+
+> **Importantísimo:** ejecutar siempre `run:app`, nunca `python main.py`.
+> `run.py` crea el paquete sintético `inventario` que hace funcionar los imports relativos.
+
+Respuestas esperadas:
+
+```powershell
+Invoke-RestMethod http://127.0.0.1:8000/health
+# {"status":"ok","sql_server":true}
+
+Invoke-RestMethod http://127.0.0.1:8000/health/ready
+# {"status":"ready","database":true}
+```
+
+Documentación Swagger: <http://127.0.0.1:8000/docs>  
+Métricas Prometheus: <http://127.0.0.1:8000/metrics>
+
+---
+
+## 6. Probar el flujo de autenticación
+
+### Registro
+
+```powershell
+$reg = Invoke-RestMethod -Method Post `
+  -Uri "http://127.0.0.1:8000/auth/register" `
+  -ContentType "application/json" `
+  -Body '{"nombre":"Admin","email":"admin@ejemplo.com","password":"Password123!"}'
+
+$token = $reg.access_token
+$refresh = $reg.refresh_token
+$apiKey = $reg.user.api_key
+$headers = @{ Authorization = "Bearer $token" }
+```
+
+### Login, refresh y logout
+
+```powershell
+$login = Invoke-RestMethod -Method Post `
+  -Uri "http://127.0.0.1:8000/auth/login" `
+  -ContentType "application/json" `
+  -Body '{"email":"admin@ejemplo.com","password":"Password123!"}'
+
+$renovado = Invoke-RestMethod -Method Post `
+  -Uri "http://127.0.0.1:8000/auth/refresh" `
+  -ContentType "application/json" `
+  -Body "{`"refresh_token`":`"$refresh`"}"
+
+Invoke-RestMethod -Method Post -Uri "http://127.0.0.1:8000/auth/logout" -Headers $headers
+```
+
+El access token se envía en `Authorization: Bearer <token>`. Los tokens
+revocados dejan de funcionar inmediatamente (se comprueba en SQL Server).
+
+### Validar una API Key
+
+```powershell
+Invoke-RestMethod -Uri "http://127.0.0.1:8000/api-keys/validate" `
+  -Headers @{ "X-API-KEY" = $apiKey }
+```
+
+---
+
+## 7. Dar permisos de administrador
+
+El registro asigna por defecto el rol `vendedor`. Para usar endpoints de
+administración (`/admin/logs`, `/monitoring`, administración de WebSocket):
+
+```sql
+USE [db_sistema_inventario];
+GO
+DECLARE @usuario_id INT = 1;  -- cambiar por el id real
+INSERT INTO dbo.usuarios_roles (usuario_id, rol_id)
+SELECT @usuario_id, id FROM dbo.roles WHERE nombre = N'admin';
+GO
+```
+
+Después **vuelve a hacer login**: los roles viajan dentro del JWT.
+
+---
+
+## 8. Endpoints principales
+
+| Método | Ruta | Descripción |
+|---|---|---|
+| GET | `/health`, `/health/live`, `/health/ready` | Estado de la API y de SQL Server |
+| GET | `/metrics` | Métricas Prometheus |
+| POST | `/auth/register`, `/auth/login` | Alta y login |
+| POST | `/auth/refresh`, `/auth/logout`, `/auth/logout-all` | Ciclo de vida del token |
+| GET/POST/PATCH/DELETE | `/productos/` | Catálogo (borrado lógico) |
+| GET/POST | `/categorias/`, `/proveedores/` | Categorías y proveedores |
+| POST | `/ventas/` | Venta atómica (stock + total) |
+| POST | `/ventas/{id}/anular` | Anula y repone stock |
+| GET/POST | `/inventario/movimientos` | Entradas/salidas de stock |
+| GET/POST | `/inventario/pedidos` | Pedidos a proveedores |
+| POST | `/inventario/pedidos/{id}/recepcionar` | Recibe pedido y suma stock |
+| GET | `/inventario/stock-bajo`, `/inventario/almacenes` | Alertas y almacenes |
+| GET | `/metricas/dashboard` | Dashboard real desde SQL |
+| GET | `/reportes/ventas/export`, `/reportes/ventas/pdf` | Export CSV/PDF |
+| GET | `/admin/logs/`, `/admin/logs/auditoria` | Logs y auditoría (admin) |
+| GET | `/monitoring/...` | Métricas de SQL Server (admin) |
+| WS | `/connect/{user_id}/{channel}?token=<JWT>` | Notificaciones en tiempo real |
+
+Todas las rutas de negocio también existen bajo el prefijo `/v1` (alias).
+
+---
+
+## 9. Ejecutar pruebas
+
+```powershell
+python -m pytest -q
+python -m compileall -q .
+```
+
+Requieren la base de datos creada y accesible con la `DATABASE_URL` configurada.
+
+---
+
+## 10. Mantenimiento
+
+El procedimiento `dbo.usp_cleanup_maintenance` limpia logs, tokens, rates e
+intentos sospechosos. Está programado en el SQL Agent como el job
+`Inventario_Cleanup` (cada hora). Si el servicio Agent está apagado:
+
+```powershell
+Start-Service SQLSERVERAGENT
+```
+
+El proc también se ejecuta automáticamente al arrancar la API.
+
+---
+
+## 11. Problemas frecuentes
+
+| Síntoma | Causa | Solución |
+|---|---|---|
+| `Login failed for user 'inventario_app'` | Contraseña desalineada entre `.env` y SQL Server | Restablecer en BD: `ALTER LOGIN [inventario_app] WITH PASSWORD='InventarioApp!2026', CHECK_POLICY=OFF;` |
+| `SECRET_KEY debe tener al menos 32 caracteres...` | Placeholder copiado de la plantilla | Generar una clave larga y aleatoria |
+| `CORS_ORIGINS no puede ser '*' fuera de desarrollo` | `ENVIRONMENT=production` con CORS abierto | Definir orígenes HTTPS explícitos |
+| `The driver 'ODBC Driver 18 for SQL Server' was not found` | Falta el driver | Instalar msodbcsql18 (ver sección 1) |
+| `Address already in use :8000` | Puerto ocupado | `uvicorn run:app --port 8001` |
+| `ModuleNotFoundError: No module named 'inventario'` | Se ejecutó `python main.py` | Usar `uvicorn run:app` |
+| Los cambios de rol no aplican | El JWT conserva los roles del login anterior | Volver a hacer login |
+
+---
+
+## 12. Estructura rápida
+
+```
+run.py                  Entrypoint (uvicorn run:app)
+main.py                 FastAPI, lifespan, middlewares
+wiring.py               Registro centralizado de routers
+core/                   Config, seguridad compartida, métricas, BD
+database/               Engine, modelos ORM y scripts SQL Server
+Login/, api_keys/, Roles_system/
+productos/, categoria/, proveedores/, Ventas/, inventario/
+reportes/, metricas/
+observability_logs/     Logs SQL, alertas, WS de logs
+webSocket/, monitoring/ Tiempo real y DMVs
+tests/                  43 pruebas
+scripts/init_db.py      Creador de la base de datos
+```
