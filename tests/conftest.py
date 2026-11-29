@@ -24,13 +24,11 @@ if str(ROOT) not in sys.path:
 
 import run  # noqa: E402
 
-URL = make_url(
-    os.getenv(
-        "DATABASE_URL",
-        "mssql+aioodbc://inventario_app:InventarioApp!2026@localhost:1433/db_sistema_inventario"
-        "?driver=ODBC+Driver+18+for+SQL+Server&Encrypt=yes&TrustServerCertificate=yes",
-    )
-)
+DATABASE_URL = os.getenv("DATABASE_URL")
+if not DATABASE_URL:
+    raise RuntimeError("DATABASE_URL no configurada (variable de entorno obligatoria)")
+
+URL = make_url(DATABASE_URL)
 
 
 def conexion_pyodbc():
@@ -91,3 +89,33 @@ def usuario(client: TestClient):
 def auth_headers(usuario):
     token, _, _, _ = usuario
     return {"Authorization": f"Bearer {token}"}
+
+
+@pytest.fixture()
+def admin_headers(client: TestClient):
+    """Usuario con rol admin: se crea por registro y se asigna el rol en BD."""
+    import uuid
+
+    email = f"admin_{uuid.uuid4().hex[:10]}@pytest-example.com"
+    respuesta = client.post(
+        "/auth/register",
+        json={"nombre": "Admin Test", "email": email, "password": "Password123!"},
+    )
+    assert respuesta.status_code == 201, respuesta.text
+    user_id = respuesta.json()["user"]["id"]
+
+    with conexion_pyodbc() as conn:
+        conn.execute(
+            """
+            INSERT INTO dbo.usuarios_roles (usuario_id, rol_id)
+            SELECT ?, id FROM dbo.roles WHERE nombre = N'admin'
+            """,
+            user_id,
+        )
+
+    login = client.post(
+        "/auth/login",
+        json={"email": email, "password": "Password123!"},
+    )
+    assert login.status_code == 200, login.text
+    return {"Authorization": f"Bearer {login.json()['access_token']}"}

@@ -6,11 +6,12 @@ Toda la persistencia del proyecto está en **una sola base de datos SQL Server**
 `db_sistema_inventario`. **No se usa MongoDB ni PostgreSQL** (ni para logs,
 ni para API Keys, ni para WebSocket).
 
-Credenciales:
+Credenciales (nunca escribirlas en el repo):
 
-- Bootstrap (solo para crear la BD): `sa` / `12345`.
-- Aplicación: login `inventario_app` / `InventarioApp!2026` (permisos mínimos),
-  creado por `08_hardening.sql`. La API usa este login, nunca `sa`.
+- Bootstrap (solo para crear la BD): `sa`, contraseña en la variable de entorno
+  `MSSQL_SA_PASSWORD` (ver `.env`, que está ignorado por Git).
+- Aplicación: login `inventario_app`, contraseña en `APP_DB_PASSWORD`, con
+  permisos mínimos. La API usa este login, nunca `sa`.
 
 ## Requisitos
 
@@ -44,7 +45,7 @@ $scripts = @(
   '03_seed.sql','05_integration.sql','06_fixes.sql','99_verify.sql'
 )
 foreach ($s in $scripts) {
-  sqlcmd -S localhost -U sa -P 12345 -C -f 65001 -b -i "database\sqlserver\$s"
+  sqlcmd -S localhost -U sa -P $env:MSSQL_SA_PASSWORD -C -f 65001 -b -i "database\sqlserver\$s"
 }
 ```
 
@@ -53,7 +54,7 @@ foreach ($s in $scripts) {
 En `.env`:
 
 ```env
-DATABASE_URL = mssql+aioodbc://sa:12345@localhost:1433/db_sistema_inventario?driver=ODBC+Driver+18+for+SQL+Server&TrustServerCertificate=yes
+DATABASE_URL = mssql+aioodbc://inventario_app:<APP_DB_PASSWORD>@localhost:1433/db_sistema_inventario?driver=ODBC+Driver+18+for+SQL+Server&Encrypt=yes&TrustServerCertificate=yes
 ```
 
 También funciona autenticación integrada de Windows:
@@ -114,7 +115,9 @@ DATABASE_URL = mssql+aioodbc://localhost:1433/db_sistema_inventario?driver=ODBC+
 
 ## Verificación realizada
 
-- Scripts ejecutados sin errores con `sa/12345`.
+- Scripts ejecutados con `sa` y la contraseña de `MSSQL_SA_PASSWORD`.
+- Si se recrea el login de la app, pasar la contraseña por variable:
+  `sqlcmd -S localhost -U sa -P $env:MSSQL_SA_PASSWORD -C -v APP_DB_PASSWORD="$env:APP_DB_PASSWORD" -i database\sqlserver\08_hardening.sql`
 - `usp_realizar_venta`: venta creada, stock 12→10, total 31,998.00; prueba
   hecha con `ROLLBACK` (BD limpia).
 - Stock insuficiente → error 50003 con rollback.

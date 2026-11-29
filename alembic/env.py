@@ -19,11 +19,9 @@ config = context.config
 if config.config_file_name is not None:
     fileConfig(config.config_file_name)
 
-DATABASE_URL = os.getenv(
-    "DATABASE_URL",
-    "mssql+aioodbc://sa:12345@localhost:1433/db_sistema_inventario"
-    "?driver=ODBC+Driver+18+for+SQL+Server&TrustServerCertificate=yes",
-)
+DATABASE_URL = os.getenv("DATABASE_URL")
+if not DATABASE_URL:
+    raise RuntimeError("DATABASE_URL no configurada (variable de entorno obligatoria)")
 
 # Alembic usa el driver síncrono pyodbc.
 url = make_url(DATABASE_URL).set(drivername="mssql+pyodbc")

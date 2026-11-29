@@ -15,7 +15,7 @@ jobs:
         image: mcr.microsoft.com/mssql/server:2022-latest
         env:
           ACCEPT_EULA: "Y"
-          MSSQL_SA_PASSWORD: "12345"
+          MSSQL_SA_PASSWORD: ${{ secrets.MSSQL_SA_PASSWORD }}
           MSSQL_PID: Developer
         ports:
           - 1433:1433
@@ -30,12 +30,12 @@ jobs:
       MSSQL_HOST: localhost
       MSSQL_PORT: "1433"
       MSSQL_USER: sa
-      MSSQL_PASSWORD: "12345"
+      MSSQL_PASSWORD: ${{ secrets.MSSQL_SA_PASSWORD }}
       MSSQL_DATABASE: db_sistema_inventario
-      DATABASE_URL: mssql+aioodbc://inventario_app:InventarioApp!2026@localhost:1433/db_sistema_inventario?driver=ODBC+Driver+18+for+SQL+Server&Encrypt=yes&TrustServerCertificate=yes
+      DATABASE_URL: mssql+aioodbc://inventario_app:${{ secrets.APP_DB_PASSWORD }}@localhost:1433/db_sistema_inventario?driver=ODBC+Driver+18+for+SQL+Server&Encrypt=yes&TrustServerCertificate=yes
       ENV: development
       ENVIRONMENT: development
-      SECRET_KEY: claveDePruebasCI2026ConMasDe32Caracteres
+      SECRET_KEY: ${{ secrets.SECRET_KEY }}
       DEV_SECRET: dev-secret-only-local
 
     steps:
