@@ -3,6 +3,7 @@ from fastapi import APIRouter, Depends, HTTPException, Path, status
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.engine import Row
 from ...database.session import get_db
+from ...Roles_system.roles_system import require_roles
 from ...productos.presentation import schemas
 from ...database.UnitofWork import UnitOfWork
 from ..application.service import ProductService
@@ -52,7 +53,10 @@ async def listar_productos(
 
 
 @router.post("/CrearProductos", response_model=schemas.Producto, status_code=status.HTTP_201_CREATED)
-async def crear_producto(producto: schemas.ProductoCreate):
+async def crear_producto(
+    producto: schemas.ProductoCreate,
+    _: dict = Depends(require_roles("vendedor", "admin")),
+):
     try:
         # Abrimos UnitOfWork
         async with UnitOfWork() as uow:
@@ -97,7 +101,8 @@ async def obtener_producto_por_nombre(
 async def eliminar_producto(
     producto_id: int = Path(..., gt=0),
     service: ProductService = Depends(get_product_service),
-    db: AsyncSession = Depends(get_db)
+    db: AsyncSession = Depends(get_db),
+    _: dict = Depends(require_roles("vendedor", "admin")),
 ):
     try:
         await service.get_product_by_id(producto_id)
@@ -121,9 +126,10 @@ async def eliminar_producto(
 # @router.put("/actualizar/{product_id}", response_model=schemas.Producto)
 @router.patch("/actualizar/{product_id}", response_model=schemas.Producto)
 async def update_product(
-    product_id: int, 
-    product_data: schemas.ProductoUpdate, 
-    service: ProductService = Depends(get_product_service)
+    product_id: int,
+    product_data: schemas.ProductoUpdate,
+    service: ProductService = Depends(get_product_service),
+    _: dict = Depends(require_roles("vendedor", "admin")),
 ):
     """
     Actualiza un producto existente.

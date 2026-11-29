@@ -11,6 +11,7 @@ from .Login.routes import router as login_router
 from .api_keys.presentation.router import api_key_router
 from .categoria.presentation.routes.categoria_router import categoria_router
 from .metricas.presentation.routes import router as dashboard_metricas_router
+from .inventario.presentation.router import router as inventario_router
 from .monitoring.monitoreodb.endpoint import router as monitoring_router
 from .observability_logs.presentation import logs_router, ws_router
 from .productos.presentation.routes import router as productos_router
@@ -34,6 +35,7 @@ def register_routers(app: FastAPI) -> None:
         ventas_router,
         metricas_router,
         dashboard_metricas_router,
+        inventario_router,
     ]
     for router in protegidos:
         app.include_router(router, dependencies=[Depends(get_current_active_user)])

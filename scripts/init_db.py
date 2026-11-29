@@ -30,6 +30,7 @@ SCRIPTS = [
     "database/sqlserver/12_soft_delete.sql",
     "database/sqlserver/13_maintenance.sql",
     "database/sqlserver/14_indexes.sql",
+    "database/sqlserver/15_inventory.sql",
     "webSocket/infrastructure/database/triggers.sql",
 ]
 

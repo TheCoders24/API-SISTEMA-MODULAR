@@ -16,6 +16,7 @@ from .database.base import Base  # noqa: F401 - mantiene el contrato del proyect
 from .database.session import async_session, engine
 
 from .RegistroLogs.presentation.middleware import LogSecurityMiddleware
+from .webSocket.application.message_worker import message_worker
 from .wiring import register_routers
 
 # Observabilidad (SQL Server)
@@ -23,7 +24,7 @@ from .observability_logs.config import ObservabilityConfig
 from .observability_logs.infrastructure.middleware import ObservabilityMiddleware
 from .observability_logs.infrastructure.sqlserver.connection import sqlserver_connection
 from .observability_logs.infrastructure.sqlserver.repository import SQLServerLogRepository
-from .observability_logs.infrastructure.websocket import WebSocketPublisher
+from .observability_logs.infrastructure.websocket import ws_publisher
 from .observability_logs.application.service import ObservabilityLogService
 from .observability_logs.application.alerts import SecurityAlertService
 from .observability_logs.presentation.router import set_repository as set_log_repository
@@ -35,6 +36,7 @@ logging.basicConfig(
 logger = logging.getLogger("inventario")
 
 _alert_task: asyncio.Task | None = None
+_message_task: asyncio.Task | None = None
 
 
 async def _alert_worker(alert_service: SecurityAlertService, interval: int) -> None:
@@ -50,7 +52,7 @@ async def _alert_worker(alert_service: SecurityAlertService, interval: int) -> N
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    global _alert_task
+    global _alert_task, _message_task
 
     sqlserver_connection.initialize()
     await sqlserver_connection.verify_connection()
@@ -81,15 +83,18 @@ async def lifespan(app: FastAPI):
             _alert_worker(alert_service, config.alert_check_interval)
         )
 
+    _message_task = asyncio.create_task(message_worker())
+
     logger.info("SQL Server listo: %s", sqlserver_connection.is_connected())
     yield
 
-    if _alert_task:
-        _alert_task.cancel()
-        try:
-            await _alert_task
-        except asyncio.CancelledError:
-            pass
+    for tarea in (_alert_task, _message_task):
+        if tarea:
+            tarea.cancel()
+            try:
+                await tarea
+            except asyncio.CancelledError:
+                pass
     sqlserver_connection.close()
     await engine.dispose()
 
@@ -113,7 +118,7 @@ app.add_middleware(
 )
 
 _log_service = ObservabilityLogService(SQLServerLogRepository())
-_ws_publisher = WebSocketPublisher() if ObservabilityConfig().ws_enabled else None
+_ws_publisher = ws_publisher if ObservabilityConfig().ws_enabled else None
 app.add_middleware(
     ObservabilityMiddleware,
     log_service=_log_service,

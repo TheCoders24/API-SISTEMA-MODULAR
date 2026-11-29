@@ -9,12 +9,12 @@ from ...Login.auth import ALGORITHM, JWT_AUDIENCE, JWT_ISSUER, get_secret_key
 from ...database.session import async_session
 from datetime import datetime, timezone
 # from infrastructure.websocket import WebSocketPublisher, SubscriptionType
-from ..infrastructure.websocket import WebSocketPublisher, SubscriptionType
+from ..infrastructure.websocket import SubscriptionType, ws_publisher
 from ..infrastructure.sqlserver.repository import SQLServerLogRepository
 
 
 router = APIRouter(prefix="/ws", tags=["websocket"])
-publisher = WebSocketPublisher()
+publisher = ws_publisher
 _repository = SQLServerLogRepository()
 
 

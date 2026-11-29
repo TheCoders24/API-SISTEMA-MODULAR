@@ -37,6 +37,7 @@ Credenciales (nunca escribirlas en el repo):
 | 12 | `12_soft_delete.sql` | `productos.activo` (borrado lógico). |
 | 13 | `13_maintenance.sql` | Limpieza completa + job de SQL Agent + permisos BD. |
 | 14 | `14_indexes.sql` | Quitar índices duplicados/sin seeks. |
+| 15 | `15_inventory.sql` | `stock_minimo`, movimientos y pedidos atómicos. |
 | 15 | `..\webSocket\infrastructure\database\triggers.sql` | Trigger que publica ventas en `message_queue`. |
 | 16 | `99_verify.sql` | Verificación final. |
 

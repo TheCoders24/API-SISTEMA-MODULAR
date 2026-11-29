@@ -72,7 +72,7 @@ class MetricasRepositoryImpl(MetricasRepository):
                 (SELECT ISNULL(SUM(total),0) FROM dbo.ventas WHERE fecha >= :antes AND fecha < :desde) AS ingresos_ant,
                 (SELECT COUNT(*) FROM dbo.usuarios WHERE is_active = 1) AS usuarios,
                 (SELECT COUNT(*) FROM dbo.pedidos_proveedores) AS pedidos,
-                (SELECT COUNT(*) FROM dbo.productos WHERE stock < 10) AS stock_bajo
+                (SELECT COUNT(*) FROM dbo.productos WHERE stock < stock_minimo) AS stock_bajo
             """,
             {"desde": desde, "hasta": hasta, "antes": antes},
         )

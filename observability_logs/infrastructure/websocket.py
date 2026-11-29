@@ -112,3 +112,7 @@ class WebSocketPublisher:
         trace_id = log_data.get("trace_id")
         if trace_id and trace_id in self.trace_subscriptions:
             await _safe_send(self.trace_subscriptions[trace_id])
+
+
+# Publicador único compartido por el middleware y el handler de /ws/logs.
+ws_publisher = WebSocketPublisher()

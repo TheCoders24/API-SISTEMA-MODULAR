@@ -6,6 +6,7 @@ from typing import List, Optional
 from datetime import datetime, date
 
 from ...database.session import get_db
+from ...Roles_system.roles_system import require_roles
 from ..application.service import VentaService
 from ..application.dto import CrearVentaDTO, VentaResponseDTO, EstadisticasResponseDTO
 from ..infrastructure.repository import SQLVentaRepository, SQLProductoRepository
@@ -93,7 +94,8 @@ async def listar_ventas(
 @router.post("/", response_model=dict)
 async def crear_venta(
     venta_dto: CrearVentaDTO,
-    venta_service: VentaService = Depends(get_venta_service)
+    venta_service: VentaService = Depends(get_venta_service),
+    _: dict = Depends(require_roles("vendedor", "admin")),
 ):
     """
     Crear una nueva venta
@@ -149,9 +151,10 @@ async def obtener_venta(  # CORRECCIÓN: Agregar async
         )
 
 @router.delete("/{venta_id}")
-async def eliminar_venta(  # CORRECCIÓN: Agregar async
+async def eliminar_venta(
     venta_id: int,
-    venta_service: VentaService = Depends(get_venta_service)
+    venta_service: VentaService = Depends(get_venta_service),
+    _: dict = Depends(require_roles("vendedor", "admin")),
 ):
     """
     Eliminar una venta

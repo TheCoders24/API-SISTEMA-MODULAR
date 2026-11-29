@@ -95,7 +95,7 @@ class MetricasRepository:
                 (SELECT COUNT(*) FROM dbo.usuarios WHERE is_active = 1) AS usuarios_activos,
                 (SELECT COUNT(*) FROM dbo.usuarios) AS usuarios_totales,
                 (SELECT COUNT(*) FROM dbo.productos) AS productos_totales,
-                (SELECT COUNT(*) FROM dbo.productos WHERE stock < 10) AS stock_bajo,
+                (SELECT COUNT(*) FROM dbo.productos WHERE stock < stock_minimo) AS stock_bajo,
                 (SELECT ISNULL(SUM(stock * precio), 0) FROM dbo.productos) AS valor_inventario,
                 (SELECT COUNT(DISTINCT categoria_id) FROM dbo.productos
                   WHERE categoria_id IS NOT NULL) AS categorias,
@@ -395,7 +395,7 @@ class MetricasRepository:
             """
             SELECT TOP (20) p.id AS producto_id, p.nombre, p.stock
             FROM dbo.productos p
-            WHERE p.stock < 10
+            WHERE p.stock < stock_minimo
             ORDER BY p.stock ASC
             """
         )

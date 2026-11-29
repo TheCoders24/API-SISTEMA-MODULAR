@@ -76,7 +76,7 @@ class AlertasRepositoryImpl(AlertasRepository):
         stock = await self._todos(
             """
             SELECT id, nombre, stock FROM dbo.productos
-            WHERE stock < 10 ORDER BY stock ASC
+            WHERE stock < stock_minimo ORDER BY stock ASC
             """
         )
         for p in stock:
