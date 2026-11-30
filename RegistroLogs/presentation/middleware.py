@@ -45,6 +45,12 @@ class LogSecurityMiddleware(BaseHTTPMiddleware):
         response = await call_next(request)
 
         if registrar and (response.status_code >= 400 or is_suspicious(payload)):
-            await self.log_service.register_attempt(ip, ruta, payload)
+            # Etiqueta correcta: un 404/409/422 NO es un ataque.
+            motivo = (
+                "SQL Injection / XSS"
+                if is_suspicious(payload)
+                else f"HTTP_{response.status_code}"
+            )
+            await self.log_service.register_attempt(ip, ruta, payload, motivo)
 
         return response

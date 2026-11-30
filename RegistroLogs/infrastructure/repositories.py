@@ -78,7 +78,12 @@ class LogRepository:
     """Antes usaba MongoDB; ahora inserta en dbo.suspicious_logs."""
 
     async def save_suspicious(
-        self, ip: str, route: str, payload: str, method: str = "POST"
+        self,
+        ip: str,
+        route: str,
+        payload: str,
+        method: str = "POST",
+        pattern: str = "SQL Injection / XSS",
     ) -> None:
         async with async_session() as session:
             await session.execute(
@@ -94,7 +99,7 @@ class LogRepository:
                     "ip": ip,
                     "route": route[:500],
                     "method": method,
-                    "pattern": "SQL Injection / XSS",
+                    "pattern": pattern,
                     "snippet": payload[:2000],
                     "created_at": _utcnow(),
                 },
