@@ -1,7 +1,13 @@
-"""Punto de entrada de la API (SQL Server, sin MongoDB)."""
+﻿"""Punto de entrada de la API (SQL Server, sin MongoDB).
+
+TAREA 2: el lifespan tolera caÃ­das transitorias de BD con reintentos y
+backoff exponencial + jitter, pero falla rÃ¡pido ante errores de autenticaciÃ³n
+(18456), que reintentar no cura.
+"""
 
 import asyncio
 import logging
+import random
 import time
 from contextlib import asynccontextmanager
 
@@ -11,6 +17,10 @@ from fastapi.middleware.cors import CORSMiddleware
 import uvicorn
 
 from .core.config import settings
+from .core.health import es_error_autenticacion, ping_database, uptime_seconds
+from .shared.presentation.exception_handlers import registrar_handlers
+from .shared.presentation.trace import nuevo_trace_id
+from .core.rate_limit import RateLimitMiddleware
 from .core.metrics import observe_request, prometheus_response
 from .database.base import Base  # noqa: F401 - mantiene el contrato del proyecto
 from .database.session import async_session, engine
@@ -40,6 +50,7 @@ _message_task: asyncio.Task | None = None
 
 
 async def _alert_worker(alert_service: SecurityAlertService, interval: int) -> None:
+    """Worker periÃ³dico de alertas de seguridad."""
     while True:
         await asyncio.sleep(interval)
         try:
@@ -50,29 +61,96 @@ async def _alert_worker(alert_service: SecurityAlertService, interval: int) -> N
             logger.exception("Error en el worker de alertas")
 
 
+async def _esperar_base_de_datos() -> None:
+    """Espera a que SQL Server estÃ© listo antes de declarar el startup exitoso.
+
+    Estrategia: backoff exponencial con jitter **implementado a mano** con
+    ``asyncio``. Se eligiÃ³ esta vÃ­a frente a ``tenacity`` para no aÃ±adir una
+    dependencia mÃ¡s al proyecto y porque el criterio de fail-fast (18456)
+    necesita inspeccionar el mensaje de error del ``DatabaseProbe``, algo que
+    aquÃ­ estÃ¡ bajo nuestro control directo.
+    """
+    intentos: int = settings.DB_STARTUP_MAX_ATTEMPTS
+
+    for intento in range(1, intentos + 1):
+        sonda = await ping_database(settings.DB_STARTUP_TIMEOUT)
+
+        if sonda.ok:
+            logger.info(
+                "SQL Server listo en intento %d/%d (latencia %.1f ms)",
+                intento,
+                intentos,
+                sonda.latency_ms,
+            )
+            return
+
+        # Fail-fast inteligente: credenciales invÃ¡lidas no se curan reintentando.
+        if es_error_autenticacion(sonda.error or ""):
+            logger.error(
+                "Error de autenticaciÃ³n contra SQL Server (18456). "
+                "Abortando sin reintentos: %s",
+                sonda.error,
+            )
+            raise RuntimeError(
+                "Credenciales de SQL Server invÃ¡lidas. "
+                "Revisa DB_PASSWORD en .env y ejecuta scripts/fix_sqlserver_login.sql"
+            )
+
+        if intento >= intentos:
+            logger.error(
+                "SQL Server no disponible tras %d intentos. Ãšltimo error: %s",
+                intentos,
+                sonda.error,
+            )
+            raise RuntimeError(f"SQL Server no disponible: {sonda.error}")
+
+        # Backoff exponencial con jitter (evita thundering herd).
+        espera: float = min(
+            settings.DB_STARTUP_BASE_DELAY * (2 ** (intento - 1)),
+            settings.DB_STARTUP_MAX_DELAY,
+        )
+        espera += random.uniform(0.0, espera * 0.25)
+        logger.warning(
+            "Intento %d/%d fallido (%s). Reintentando en %.2fs",
+            intento,
+            intentos,
+            sonda.error,
+            espera,
+        )
+        await asyncio.sleep(espera)
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    """Ciclo de vida: prepara BD, observabilidad y workers; los limpia al salir."""
     global _alert_task, _message_task
+
+    await _esperar_base_de_datos()
 
     sqlserver_connection.initialize()
     await sqlserver_connection.verify_connection()
 
     config = ObservabilityConfig()
-    async with async_session() as session:
-        await session.execute(
-            sa.text(
-                """
-                EXEC dbo.usp_cleanup_maintenance
-                    @retention_days = :retencion,
-                    @log_retention_days = :logs
-                """
-            ),
-            {
-                "retencion": config.log_retention_days,
-                "logs": config.log_retention_days,
-            },
-        )
-        await session.commit()
+    # La limpieza es mantenimiento, no cruza el arranque si el procedure
+    # todavÃ­a no existe: se registra y se continÃºa (robustez del lifespan).
+    try:
+        async with async_session() as session:
+            await session.execute(
+                sa.text(
+                    """
+                    EXEC dbo.usp_cleanup_maintenance
+                        @retention_days = :retencion,
+                        @log_retention_days = :logs
+                    """
+                ),
+                {
+                    "retencion": config.log_retention_days,
+                    "logs": config.log_retention_days,
+                },
+            )
+            await session.commit()
+    except Exception:
+        logger.exception("No se pudo ejecutar usp_cleanup_maintenance (no bloqueante)")
 
     log_repository = SQLServerLogRepository()
     set_log_repository(log_repository)
@@ -85,7 +163,11 @@ async def lifespan(app: FastAPI):
 
     _message_task = asyncio.create_task(message_worker())
 
-    logger.info("SQL Server listo: %s", sqlserver_connection.is_connected())
+    logger.info(
+        "Application startup complete (uptime %.1fs, BD=%s)",
+        uptime_seconds(),
+        sqlserver_connection.is_connected(),
+    )
     yield
 
     for tarea in (_alert_task, _message_task):
@@ -97,6 +179,7 @@ async def lifespan(app: FastAPI):
                 pass
     sqlserver_connection.close()
     await engine.dispose()
+    logger.info("Application shutdown complete")
 
 
 app = FastAPI(
@@ -104,6 +187,7 @@ app = FastAPI(
     version="2.0.0",
     debug=settings.DEBUG,
     lifespan=lifespan,
+    redirect_slashes=False,  # TAREA 6: eliminar 307 innecesarios.
 )
 
 # ---------------------------------------------------------------------------
@@ -125,11 +209,15 @@ app.add_middleware(
     ws_publisher=_ws_publisher,
 )
 app.add_middleware(LogSecurityMiddleware)
+# TAREA 6: tiers de rate limiting (excluye /health, /docs, /openapi.json).
+app.add_middleware(RateLimitMiddleware)
 
 
 @app.middleware("http")
 async def trace_logging(request: Request, call_next):
-    logger.debug("%s %s", request.method, request.url.path)
+    """Correlaciona trazas y mide latencia de cada peticion."""
+    traza: str = nuevo_trace_id()
+    logger.debug("[traceId=%s] %s %s", traza, request.method, request.url.path)
     inicio = time.perf_counter()
     response = await call_next(request)
     observe_request(request.method, response.status_code, time.perf_counter() - inicio)
@@ -141,38 +229,24 @@ async def trace_logging(request: Request, call_next):
 # ---------------------------------------------------------------------------
 register_routers(app)
 
+# TAREA 3: manejo global de excepciones (RFC 7807). [reload]
+registrar_handlers(app)
 
-@app.get("/health", tags=["health"])
-async def health():
-    return {
-        "status": "ok",
-        "sql_server": bool(sqlserver_connection.is_connected()),
-    }
+# Health checks (TAREA 2): verificaciÃ³n real de BD, excluidos de rate limiting.
+from .health import router as health_router  # noqa: E402
 
-
-@app.get("/health/live", tags=["health"])
-async def health_live():
-    return {"status": "alive"}
-
-
-@app.get("/health/ready", tags=["health"])
-async def health_ready():
-    try:
-        async with async_session() as session:
-            result = await session.execute(sa.text("SELECT 1"))
-            ok = result.scalar() == 1
-    except Exception:
-        ok = False
-    return {"status": "ready" if ok else "unavailable", "database": ok}
+app.include_router(health_router)
 
 
 @app.get("/metrics", tags=["health"], include_in_schema=False)
 async def metrics():
+    """MÃ©tricas Prometheus."""
     return prometheus_response()
 
 
 @app.get("/", tags=["health"])
 async def root():
+    """InformaciÃ³n bÃ¡sica del servicio."""
     return {
         "status": "operational",
         "database": "sql_server",
@@ -182,3 +256,4 @@ async def root():
 
 if __name__ == "__main__":
     uvicorn.run("run:app", host="0.0.0.0", port=8000, reload=True)
+

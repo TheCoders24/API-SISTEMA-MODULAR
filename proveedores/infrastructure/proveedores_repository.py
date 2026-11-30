@@ -30,22 +30,34 @@ class ProveedoresRepository:
         await self.session.refresh(proveedor)
         return proveedor
 
-    async def actualizar(self, proveedor_id: int, proveedor_data):
-        proveedor = await self.obtener_por_id(proveedor_id)
-        if proveedor:
-            update_data = proveedor_data.model_dump(exclude_unset=True)
-            for field, value in update_data.items():
-                setattr(proveedor, field, value)
+    async def guardar(self, proveedor: Proveedores) -> Proveedores:
+        """Persiste cambios con transacción explícita (commit/rollback)."""
+        try:
             await self.session.commit()
             await self.session.refresh(proveedor)
-        return proveedor
+            return proveedor
+        except Exception:
+            await self.session.rollback()
+            logger.exception("Error al guardar proveedor %s", proveedor.id)
+            raise
 
-    async def eliminar(self, proveedor_id: int):
+    async def actualizar(self, proveedor_id: int, proveedor_data):
         proveedor = await self.obtener_por_id(proveedor_id)
-        if proveedor:
+        if proveedor is None:
+            return None
+        for campo, valor in proveedor_data.model_dump(exclude_unset=True).items():
+            setattr(proveedor, campo, valor)
+        return await self.guardar(proveedor)
+
+    async def eliminar(self, proveedor: Proveedores) -> None:
+        """Elimina la entidad ya resuelta por el servicio."""
+        try:
             await self.session.delete(proveedor)
             await self.session.commit()
-        return proveedor
+        except Exception:
+            await self.session.rollback()
+            logger.exception("Error al eliminar proveedor %s", proveedor.id)
+            raise
 
     async def existe_proveedor(self, nombre: str):
         result = await self.session.execute(

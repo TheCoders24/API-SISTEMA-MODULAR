@@ -233,11 +233,14 @@ async def get_current_user(
 
         return await validate_token_payload(payload)
 
-    except JWTError as e:
-        logger.warning(f"JWT inválido: {str(e)}")
+    except JWTError:
+        # TAREA 6: un token malformado es ruido esperado (el frontend debe
+        # refrescar/re-login), no una alerta. Se logs en DEBUG y la respuesta
+        # 401 estructurada la construye el handler global con WWW-Authenticate.
+        logger.debug("JWT rechazado (token malformado o expirado)")
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Credenciales inválidas",
+            detail="Token de acceso inválido o expirado",
             headers={"WWW-Authenticate": "Bearer"},
         )
 

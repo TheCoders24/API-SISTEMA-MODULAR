@@ -20,6 +20,7 @@ from .reportes.presentation.routes.routes_reportes_metricas import (
     router as metricas_router,
 )
 from .v2.message_routes import router_v2_ as v2_router
+from .modulo_reportes.presentation.router import router as reportes_router
 from .Ventas import router as ventas_router
 from .webSocket.presentation.websocket.routes import router as websocket_router
 
@@ -65,3 +66,8 @@ def register_routers(app: FastAPI) -> None:
         dependencies=[Depends(get_current_active_user), Depends(require_roles("admin"))],
     )
     app.include_router(v2_router, prefix="/v2")
+
+    # TAREA 5: módulo reportes (rutas sin slash final, ver TAREA 6).
+    app.include_router(
+        reportes_router, dependencies=[Depends(get_current_active_user)]
+    )

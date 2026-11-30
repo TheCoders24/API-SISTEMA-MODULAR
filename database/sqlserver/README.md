@@ -41,7 +41,8 @@ Credenciales (nunca escribirlas en el repo):
 | 16 | `16_commercial.sql` | Clientes, anulación de ventas y devoluciones. |
 | 17 | `17_scale.sql` | SKU, imagen, lote, caducidad y almacenes. |
 | 15 | `..\webSocket\infrastructure\database\triggers.sql` | Trigger que publica ventas en `message_queue`. |
-| 16 | `99_verify.sql` | Verificación final. |
+| 16 | `15_reportes_generados.sql` | Tabla `dbo.reportes_generados` (módulo reportes). |
+| 17 | `99_verify.sql` | Verificación final. |
 
 `04_queries.sql` contiene consultas de reportes (no crea objetos).
 

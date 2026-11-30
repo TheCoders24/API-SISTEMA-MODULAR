@@ -35,6 +35,7 @@ async def get_product_service(db: AsyncSession = Depends(get_db)):
     repository = ProductRepository(db)
     return ProductService(repository)
 
+@router.get("", response_model=list[schemas.Producto], include_in_schema=False)
 @router.get("/", response_model=list[schemas.Producto])
 async def listar_productos(
     skip: int = 0,
@@ -57,24 +58,13 @@ async def crear_producto(
     producto: schemas.ProductoCreate,
     _: dict = Depends(require_roles("vendedor", "admin")),
 ):
-    try:
-        # Abrimos UnitOfWork
-        async with UnitOfWork() as uow:
-            # Creamos repositorio y servicio usando la sesión de UnitOfWork
-            repository = ProductRepository(uow.session)
-            service = ProductService(repository)
-
-            # Ahora sí se registrará el producto en la misma sesión
-            new_product = await service.create_product(producto)
-            
-            # Commit se hace automáticamente al salir del async with
-            return fila_a_diccionario(new_product)
-    except Exception as e:
-        logger.error(f"Error al crear producto: {e}")
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail="Error al crear producto"
-        )
+    # Sin catch-all: DuplicateEntityError -> 409 y errores reales -> 500
+    # los resuelve el handler global (RFC 7807 con traceId).
+    async with UnitOfWork() as uow:
+        repository = ProductRepository(uow.session)
+        service = ProductService(repository)
+        new_product = await service.create_product(producto)
+        return fila_a_diccionario(new_product)
 
 @router.get("/{producto_id}", response_model=schemas.Producto)
 async def obtener_producto(

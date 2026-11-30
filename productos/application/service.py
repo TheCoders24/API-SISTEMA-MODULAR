@@ -1,6 +1,12 @@
 import logging
 from typing import Optional, List
 from fastapi import HTTPException, status
+
+try:  # importado como subpaquete del proyecto
+    from ...shared.domain.exceptions import DuplicateEntityError
+except ImportError:  # importado como paquete de primer nivel
+    from shared.domain.exceptions import DuplicateEntityError
+
 from ..presentation import schemas
 
 class ProductService:
@@ -9,10 +15,8 @@ class ProductService:
     
     async def create_product(self, data: schemas.ProductoCreate):
         if await self.repository.get_by_name(data.nombre):
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail="Ya existe un producto con ese nombre"
-            )
+            # Error de dominio -> el handler global responde 409 RFC 7807.
+            raise DuplicateEntityError("Producto", data.nombre)
         return await self.repository.create(data.model_dump())
     
     async def get_product(self, id: int) -> schemas.Producto:
@@ -78,10 +82,7 @@ class ProductService:
         # Verificar conflicto de nombre (si se está actualizando el nombre)
         if data.nombre and data.nombre != existing_product.nombre:
             if await self.repository.get_by_name(data.nombre):
-                raise HTTPException(
-                    status_code=status.HTTP_400_BAD_REQUEST,
-                    detail="Ya existe un producto con ese nombre"
-                )
+                raise DuplicateEntityError("Producto", data.nombre)
         
         # Actualizar el producto
         try:

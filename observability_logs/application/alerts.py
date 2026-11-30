@@ -71,18 +71,38 @@ class SecurityAlertService:
         
         return any(count >= 10 for count in ip_failures.values())
     
+    # TAREA 6.2: rutas legítimas de la app. Navegar el frontend propio NO
+    # debe disparar PORT_SCAN_DETECTED; solo cuentan rutas desconocidas/404.
+    RUTAS_CONOCIDAS: tuple[str, ...] = (
+        "/productos", "/proveedores", "/ventas", "/auth", "/health",
+        "/reportes", "/websocket", "/metricas", "/categorias", "/inventario",
+        "/docs", "/openapi.json", "/v1", "/v2", "/admin", "/api-keys",
+        "/ws", "/monitoring", "/",
+    )
+
     def _detect_port_scan(self, logs: List[Any]) -> bool:
-        """+20 endpoints diferentes en 30 segundos desde misma IP"""
-        ip_endpoints = defaultdict(set)
-        thirty_sec_ago = datetime.now(timezone.utc).replace(tzinfo=None) - timedelta(seconds=30)
-        
+        """Detecta sondeo real: muchas rutas DESCONOCIDAS o 404 en 30 s.
+
+        Criterio anterior (20 endpoints cualquiera) daba falsos positivos con
+        el propio frontend. Ahora se ignoran las rutas conocidas y solo se
+        cuentan destinos que no pertenecen a la API.
+        """
+        ip_sospechosas: dict[str, set[str]] = defaultdict(set)
+        treinta_seg_antes = datetime.now(timezone.utc).replace(tzinfo=None) - timedelta(seconds=30)
+
         for log in logs:
-            if (hasattr(log, 'timestamp') and log.timestamp > thirty_sec_ago and
-                hasattr(log, 'ip') and log.ip and
-                hasattr(log, 'endpoint') and log.endpoint):
-                ip_endpoints[log.ip].add(log.endpoint)
-        
-        return any(len(endpoints) >= 20 for endpoints in ip_endpoints.values())
+            endpoint: str = getattr(log, "endpoint", "") or ""
+            marca = getattr(log, "timestamp", None)
+            ip = getattr(log, "ip", None)
+            codigo = getattr(log, "status_code", None) or getattr(log, "status", None)
+
+            if not marca or marca <= treinta_seg_antes or not ip or not endpoint:
+                continue
+            if endpoint.startswith(self.RUTAS_CONOCIDAS) and codigo != 404:
+                continue
+            ip_sospechosas[ip].add(endpoint)
+
+        return any(len(rutas) >= 8 for rutas in ip_sospechosas.values())
     
     def _detect_unusual_hours(self, logs: List[Any]) -> bool:
         """Acceso a admin fuera de horario (0-6)"""

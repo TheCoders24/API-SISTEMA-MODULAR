@@ -12,6 +12,10 @@ from ..application.service import VentaService
 from ..application.dto import CrearVentaDTO, VentaResponseDTO, EstadisticasResponseDTO
 from ..infrastructure.repository import SQLVentaRepository, SQLProductoRepository
 from ..domain.exception import StockInsuficienteError, ProductoNoEncontradoError, VentaNoEncontradaError
+try:  # importado como subpaquete del proyecto
+    from ...shared.domain.exceptions import BusinessRuleError, EntityNotFoundError
+except ImportError:  # importado como paquete de primer nivel
+    from shared.domain.exceptions import BusinessRuleError, EntityNotFoundError
 
 router = APIRouter(prefix="/ventas", tags=["ventas"])
 logger = logging.getLogger(__name__)
@@ -92,15 +96,13 @@ async def listar_ventas(
             detail="Error al obtener ventas",
         )
 
-@router.post("/", response_model=dict)
+@router.post("/", response_model=dict, status_code=status.HTTP_201_CREATED)
 async def crear_venta(
     venta_dto: CrearVentaDTO,
     venta_service: VentaService = Depends(get_venta_service),
     _: dict = Depends(require_roles("vendedor", "admin")),
 ):
-    """
-    Crear una nueva venta
-    """
+    """Crea una venta. Los errores de negocio los traduce el handler global."""
     try:
         venta = await venta_service.crear_venta(
             [detalle.model_dump() for detalle in venta_dto.detalles],
@@ -111,24 +113,19 @@ async def crear_venta(
             forma_pago=venta_dto.forma_pago,
             notas=venta_dto.notas,
         )
-        
-        return {
-            "message": "Venta creada exitosamente",
-            "venta_id": venta.id,
-            "total": float(venta.total),
-            "productos_vendidos": len(venta.detalles)
-        }
-        
-    except (StockInsuficienteError, ProductoNoEncontradoError) as e:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail=str(e)
-        )
-    except Exception as e:
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail="Error al crear venta"
-        )
+    except StockInsuficienteError as exc:
+        raise BusinessRuleError(str(exc)) from exc
+    except ProductoNoEncontradoError as exc:
+        raise EntityNotFoundError("Producto", exc.producto_id) from exc
+
+    # Sin catch-all: cualquier excepción real llega al handler global (500 con
+    # traceback en logs y cuerpo genérico al cliente).
+    return {
+        "message": "Venta creada exitosamente",
+        "venta_id": venta.id,
+        "total": float(venta.total),
+        "productos_vendidos": len(venta.detalles),
+    }
 
 @router.post("/{venta_id}/anular")
 async def anular_venta(

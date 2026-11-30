@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, HTTPException, Path, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Path, Query, Response, status
 from sqlalchemy.ext.asyncio import AsyncSession
 from ...application.proveedores_service import ProveedoresService
 from ...infrastructure.proveedores_repository import ProveedoresRepository
@@ -19,6 +19,12 @@ async def get_proveedores_service(session: AsyncSession = Depends(get_db)) -> Pr
     return ProveedoresService(repo)
 
 #endpoint mostrar_Proveedores
+@proveedores_router.get(
+    "",
+    include_in_schema=False,
+    response_model=List[ProveedoresOut],
+    status_code=status.HTTP_200_OK,
+)
 @proveedores_router.get(
     "/",
     response_model=List[ProveedoresOut],
@@ -123,42 +129,22 @@ async def actualizar_proveedor(
     proveedor_id: int = Path(..., gt=0, description="ID del proveedor"),
     service: ProveedoresService = Depends(get_proveedores_service)
 ):
-    try:
-        proveedor_actualizado = await service.actualizar_proveedor(proveedor_id, proveedor_data)
-        return proveedor_actualizado
-    except HTTPException:
-        raise
-    except Exception as e:
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail="Error al actualizar el proveedor"
-        )
+    """PATCH parcial: delega al servicio; 404/422 los resuelve el handler global."""
+    return await service.actualizar_proveedor(proveedor_id, proveedor_data)
 
 #endpoint eliminar_proveedor
 @proveedores_router.delete(
     "/{proveedor_id}",
-    status_code=status.HTTP_200_OK,
+    status_code=status.HTTP_204_NO_CONTENT,
     summary="Eliminar un proveedor",
-    description="Elimina un proveedor del sistema"
+    description="Elimina un proveedor del sistema (404 si no existe)"
 )
 async def eliminar_proveedor(
     proveedor_id: int = Path(..., gt=0, description="ID del proveedor"),
     service: ProveedoresService = Depends(get_proveedores_service)
-):
-    try:
-        await service.eliminar_proveedor(proveedor_id)
-        
-        return {
-            "message": f"Proveedor con ID {proveedor_id} eliminado correctamente",
-            "proveedor_id": proveedor_id
-        }
-    except HTTPException:
-        raise
-    except Exception as e:
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail="Error al eliminar el proveedor"
-        )
+) -> Response:
+    await service.eliminar_proveedor(proveedor_id)  # 404 si no existe
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 #endpoint buscar_proveedores_por_nombre
 @proveedores_router.get(

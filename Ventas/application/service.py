@@ -29,7 +29,12 @@ class VentaService:
         transacción de SQL Server (usp_realizar_venta).
         """
         if not detalles:
-            raise ValueError("La venta debe contener al menos un producto")
+            # Regla de negocio: se traduce a 422 en el handler global (RFC 7807).
+            try:
+                from ...shared.domain.exceptions import BusinessRuleError
+            except ImportError:
+                from shared.domain.exceptions import BusinessRuleError
+            raise BusinessRuleError("La venta debe contener al menos un producto")
 
         for detalle in detalles:
             producto_id = detalle['producto_id']

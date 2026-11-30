@@ -12,8 +12,9 @@ load_dotenv(BASE_DIR / ".env")
 
 from ..core.config import settings
 
-# Sin fallback: la configuración validada falla en arranque si falta DATABASE_URL.
-DATABASE_URL = settings.DATABASE_URL
+# Sin fallback: la configuración validada falla en arranque si faltan credenciales.
+# `settings.database_url` escapa la password y aplica Encrypt/TrustServerCertificate.
+DATABASE_URL = settings.database_url
 
 # Motor optimizado para alta concurrencia
 engine = create_async_engine(
