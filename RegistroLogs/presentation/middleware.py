@@ -31,13 +31,17 @@ class LogSecurityMiddleware(BaseHTTPMiddleware):
     async def dispatch(self, request: Request, call_next):
         ip = request.client.host if request.client else "unknown"
         ruta = str(request.url.path)
+        excluida: bool = any(ruta.startswith(p) for p in RUTAS_EXCLUIDAS)
 
-        if await self.log_service.is_ip_blocked(ip):
+        # TAREA 6: el rate limiter propio excluye /health, pero este middleware
+        # bloqueaba por IP ANTES de mirar la ruta. Los monitoreos deben pasar
+        # siempre, incluso si la IP tiene intentos fallidos previos.
+        if not excluida and await self.log_service.is_ip_blocked(ip):
             return JSONResponse(
                 {"detail": "Demasiados intentos sospechosos"}, status_code=429
             )
 
-        registrar = not any(ruta.startswith(p) for p in RUTAS_EXCLUIDAS)
+        registrar = not excluida
         payload = ""
         if registrar:
             payload = _redactar((await request.body()).decode(errors="ignore"))

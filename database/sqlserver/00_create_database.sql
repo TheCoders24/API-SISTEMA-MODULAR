@@ -39,7 +39,7 @@ USE [master];
 GO
 IF NOT EXISTS (SELECT 1 FROM sys.server_principals WHERE name = N'inventario_app')
     CREATE LOGIN [inventario_app]
-        WITH PASSWORD = N'CambiaEstaClave!2026',
+        WITH PASSWORD = N'$(APP_DB_PASSWORD)',
              CHECK_POLICY = ON,
              CHECK_EXPIRATION = OFF;
 GO

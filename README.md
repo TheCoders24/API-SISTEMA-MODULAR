@@ -55,7 +55,15 @@ copy .env.example .env
 Contenido mínimo de `.env` (valores de ejemplo para desarrollo local):
 
 ```env
-DATABASE_URL = mssql+aioodbc://inventario_app:InventarioApp!2026@localhost:1433/db_sistema_inventario?driver=ODBC+Driver+18+for+SQL+Server&Encrypt=yes&TrustServerCertificate=yes
+# Recomendado: variables atómicas (core/config.py escapa la contraseña).
+DB_HOST=localhost
+DB_PORT=1433
+DB_NAME=db_sistema_inventario
+DB_USER=inventario_app
+DB_PASSWORD=<contraseña-real-del-login>
+DB_DRIVER=ODBC Driver 18 for SQL Server
+DB_ENCRYPT=true
+DB_TRUST_CERT=true
 ENV=development
 ENVIRONMENT=development
 SECRET_KEY=claveLargaYAleatoriaDeAlMenos32Caracteres2026
@@ -86,21 +94,22 @@ python scripts/init_db.py
 Ese script ejecuta en orden los archivos `database/sqlserver/00_*.sql` … `17_*.sql`
 y el trigger de `webSocket/infrastructure/database/triggers.sql`.
 
-Credenciales por defecto:
+Credenciales (NUNCA versionar contraseñas reales):
 
 | Uso | Usuario | Contraseña |
 |---|---|---|
-| Bootstrap (solo init) | `sa` | `12345` |
-| Aplicación | `inventario_app` | `InventarioApp!2026` |
+| Bootstrap (solo init) | `sa` | en `MSSQL_SA_PASSWORD` (.env, ignorado por Git) |
+| Aplicación | `inventario_app` | en `DB_PASSWORD` / `APP_DB_PASSWORD` (.env) |
 | Base de datos | — | `db_sistema_inventario` |
 
-> Si cambias la contraseña de `inventario_app` en `08_hardening.sql`, actualiza
-> también `DATABASE_URL` en `.env` y `APP_DB_PASSWORD` en Docker.
+> Si rotas la contraseña de `inventario_app`, **actualiza también la BD**
+> (`scripts/fix_sqlserver_login.sql`) y el `.env`. Si solo cambias uno de los
+> dos, el lifespan hará fail-fast con error 18456 (State 8).
 
 Verificación rápida:
 
 ```powershell
-sqlcmd -S localhost -U inventario_app -P "InventarioApp!2026" -C -d db_sistema_inventario -Q "SELECT COUNT(*) AS tablas FROM sys.tables;"
+sqlcmd -S localhost -U inventario_app -P $env:DB_PASSWORD -C -d db_sistema_inventario -Q "SELECT COUNT(*) AS tablas FROM sys.tables;"
 ```
 
 Debe devolver un número cercano a 30 tablas.
@@ -265,7 +274,7 @@ El proc también se ejecuta automáticamente al arrancar la API.
 
 | Síntoma | Causa | Solución |
 |---|---|---|
-| `Login failed for user 'inventario_app'` | Contraseña desalineada entre `.env` y SQL Server | Restablecer en BD: `ALTER LOGIN [inventario_app] WITH PASSWORD='InventarioApp!2026', CHECK_POLICY=OFF;` |
+| `Login failed for user 'inventario_app'` | Contraseña desalineada entre `.env` y SQL Server | Ejecutar `scripts/fix_sqlserver_login.sql` con `-v APP_DB_PASSWORD="$env:DB_PASSWORD"` como `sa` |
 | `SECRET_KEY debe tener al menos 32 caracteres...` | Placeholder copiado de la plantilla | Generar una clave larga y aleatoria |
 | `CORS_ORIGINS no puede ser '*' fuera de desarrollo` | `ENVIRONMENT=production` con CORS abierto | Definir orígenes HTTPS explícitos |
 | `The driver 'ODBC Driver 18 for SQL Server' was not found` | Falta el driver | Instalar msodbcsql18 (ver sección 1) |
