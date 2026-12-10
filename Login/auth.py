@@ -5,10 +5,14 @@ import os
 import uuid
 import hashlib
 import logging
+import base64
+from functools import lru_cache
+from pathlib import Path
 
 import sqlalchemy as sa
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from cryptography.hazmat.primitives import serialization
 from jose import JWTError, jwt
 from passlib.context import CryptContext
 from dotenv import load_dotenv
@@ -29,7 +33,7 @@ from ..core.config import settings
 
 ENV = settings.ENVIRONMENT.lower()
 
-ALGORITHM = os.getenv("ALGORITHM", "HS256")
+ALGORITHM = settings.ALGORITHM
 JWT_ISSUER = os.getenv("JWT_ISSUER", "inventory-api")
 JWT_AUDIENCE = os.getenv("JWT_AUDIENCE", "inventory-client")
 
@@ -40,6 +44,84 @@ JWT_AUDIENCE = os.getenv("JWT_AUDIENCE", "inventory-client")
 def get_secret_key() -> str:
     """Única fuente de verdad: la configuración validada de la aplicación."""
     return settings.SECRET_KEY
+
+
+# -------------------------------------------------
+# CLAVES ASIMÉTRICAS (RS256) Y JWKS
+# -------------------------------------------------
+def _project_root() -> Path:
+    # auth.py vive en <root>/Login/auth.py
+    return Path(__file__).resolve().parent.parent
+
+
+def _read_key(path_value: str) -> str:
+    path = Path(path_value)
+    if not path.is_absolute():
+        path = _project_root() / path
+    if not path.exists():
+        raise RuntimeError(
+            f"No se encontró la clave JWT en {path}. "
+            "Genera las claves con `python scripts/generate_jwt_keys.py`."
+        )
+    return path.read_text(encoding="utf-8")
+
+
+def _is_asymmetric() -> bool:
+    return ALGORITHM.upper().startswith("RS")
+
+
+@lru_cache(maxsize=1)
+def get_private_key() -> str:
+    return _read_key(settings.JWT_PRIVATE_KEY_PATH)
+
+
+@lru_cache(maxsize=1)
+def get_public_key() -> str:
+    return _read_key(settings.JWT_PUBLIC_KEY_PATH)
+
+
+def get_signing_key() -> str:
+    """Clave para firmar: privada en RS*, simétrica en HS*."""
+    return get_private_key() if _is_asymmetric() else get_secret_key()
+
+
+def get_verification_key() -> str:
+    """Clave para verificar: pública en RS*, simétrica en HS*."""
+    return get_public_key() if _is_asymmetric() else get_secret_key()
+
+
+def _b64url_uint(value: int) -> str:
+    raw = value.to_bytes((value.bit_length() + 7) // 8, "big")
+    return base64.urlsafe_b64encode(raw).decode().rstrip("=")
+
+
+@lru_cache(maxsize=1)
+def get_kid() -> str:
+    """Identificador estable de la clave (para el `kid` del JWT y del JWKS)."""
+    if not _is_asymmetric():
+        return "hmac"
+    digest = hashlib.sha256(get_public_key().encode("utf-8")).digest()
+    return base64.urlsafe_b64encode(digest).decode().rstrip("=")[:16]
+
+
+def build_jwks() -> dict:
+    """Documento JWKS con la clave pública (no contiene secretos)."""
+    if not _is_asymmetric():
+        return {"keys": []}
+    public_key = serialization.load_pem_public_key(get_public_key().encode("utf-8"))
+    numbers = public_key.public_numbers()
+    return {
+        "keys": [
+            {
+                "kty": "RSA",
+                "use": "sig",
+                "alg": ALGORITHM,
+                "kid": get_kid(),
+                "n": _b64url_uint(numbers.n),
+                "e": _b64url_uint(numbers.e),
+            }
+        ]
+    }
 
 
 # -------------------------------------------------
@@ -147,8 +229,9 @@ def create_access_token(
 
     return jwt.encode(
         to_encode,
-        get_secret_key(),
-        algorithm=ALGORITHM
+        get_signing_key(),
+        algorithm=ALGORITHM,
+        headers={"kid": get_kid()},
     )
 
 
@@ -202,7 +285,7 @@ async def get_current_user(
     try:
         payload = jwt.decode(
             token,
-            get_secret_key(),
+            get_verification_key(),
             algorithms=[ALGORITHM],
             audience=JWT_AUDIENCE,
             issuer=JWT_ISSUER
@@ -276,7 +359,12 @@ def create_refresh_token(data: dict) -> str:
         "env": ENV,
         "type": "refresh",
     })
-    return jwt.encode(to_encode, get_secret_key(), algorithm=ALGORITHM)
+    return jwt.encode(
+        to_encode,
+        get_signing_key(),
+        algorithm=ALGORITHM,
+        headers={"kid": get_kid()},
+    )
 
 
 def hash_token(token: str) -> str:

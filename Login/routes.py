@@ -6,6 +6,7 @@ from typing import Annotated, Optional
 
 import sqlalchemy as sa
 from fastapi import APIRouter, Body, Depends, HTTPException, Request, Response, status
+from fastapi.responses import JSONResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..api_keys.application.service import APIKeyService
@@ -16,6 +17,7 @@ from ..core.config import settings
 from ..Roles_system.roles_system import get_user_roles
 from .auth import (
     authenticate_user,
+    build_jwks,
     consume_refresh_token,
     create_access_token,
     create_refresh_token,
@@ -40,6 +42,18 @@ from .schemas import (
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/auth", tags=["auth"])
+
+
+@router.get("/.well-known/jwks.json", include_in_schema=False)
+async def jwks() -> JSONResponse:
+    """Clave pública (JWKS) para que el frontend verifique los JWT RS256.
+
+    No contiene secretos: solo la parte pública de la clave de firma.
+    """
+    return JSONResponse(
+        content=build_jwks(),
+        headers={"Cache-Control": "public, max-age=3600"},
+    )
 
 
 # ==============================================================

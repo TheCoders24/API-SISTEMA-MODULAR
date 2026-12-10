@@ -5,7 +5,7 @@ import asyncio
 import sqlalchemy as sa
 from jose import JWTError, jwt
 
-from ...Login.auth import ALGORITHM, JWT_AUDIENCE, JWT_ISSUER, get_secret_key
+from ...Login.auth import ALGORITHM, JWT_AUDIENCE, JWT_ISSUER, get_verification_key
 from ...database.session import async_session
 from datetime import datetime, timezone
 # from infrastructure.websocket import WebSocketPublisher, SubscriptionType
@@ -26,7 +26,7 @@ async def _autorizar_admin(websocket: WebSocket, token: Optional[str]) -> bool:
     try:
         payload = jwt.decode(
             token,
-            get_secret_key(),
+            get_verification_key(),
             algorithms=[ALGORITHM],
             audience=JWT_AUDIENCE,
             issuer=JWT_ISSUER,

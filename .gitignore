@@ -8,3 +8,6 @@ __pycache__/
 # Variables de entorno (secretos)
 .env
 
+# Claves de firma JWT (privada = secreto)
+keys/
+

@@ -11,7 +11,7 @@ from ....Login.auth import (
     ALGORITHM,
     JWT_AUDIENCE,
     JWT_ISSUER,
-    get_secret_key,
+    get_verification_key,
     get_token_expiration_minutes,
     validate_token_payload,
 )
@@ -30,7 +30,7 @@ class WebSocketAuthenticator:
         """Valida firma, emisor, audiencia y estructura del token de Login."""
         payload = jwt.decode(
             token,
-            get_secret_key(),
+            get_verification_key(),
             algorithms=[ALGORITHM],
             audience=JWT_AUDIENCE,
             issuer=JWT_ISSUER,

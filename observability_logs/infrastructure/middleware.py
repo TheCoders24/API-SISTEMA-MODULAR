@@ -14,7 +14,7 @@ from ..domain.value_objects import generate_trace_id
 
 # Constantes de autenticación: se reutilizan las de Login.auth para no
 # duplicarsecretos ni configuración (firma verificada con jose.jwt).
-from ...Login.auth import ALGORITHM, JWT_AUDIENCE, JWT_ISSUER, get_secret_key
+from ...Login.auth import ALGORITHM, JWT_AUDIENCE, JWT_ISSUER, get_verification_key
 
 
 class ObservabilityMiddleware(BaseHTTPMiddleware):
@@ -131,7 +131,7 @@ class ObservabilityMiddleware(BaseHTTPMiddleware):
                 if token:
                     payload = jwt.decode(
                         token,
-                        get_secret_key(),
+                        get_verification_key(),
                         algorithms=[ALGORITHM],
                         audience=JWT_AUDIENCE,
                         issuer=JWT_ISSUER,

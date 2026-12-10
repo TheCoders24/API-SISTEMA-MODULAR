@@ -40,15 +40,9 @@ async def listar_proveedores(
     try:
         repo = ProveedoresRepository(session)
         service = ProveedoresService(repo)
-        proveedores = await service.obtener_proveedores(skip=skip, limit=limit)
-        
-        if not proveedores:
-            raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND,
-                detail="No se encontraron proveedores"
-            )
-            
-        return proveedores
+        # Listar una colección vacía NO es un error: se devuelve [] con 200.
+        # Un 404 aquí generaba "intentos sospechosos" falsos en el middleware.
+        return await service.obtener_proveedores(skip=skip, limit=limit)
     except Exception as e:
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,

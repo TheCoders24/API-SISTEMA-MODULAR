@@ -28,7 +28,11 @@ class Settings(BaseSettings):
     # -------------------------------------------------------------- Security
     SECRET_KEY: str
     DEV_SECRET: Optional[str] = None
-    ALGORITHM: str = "HS256"
+    # RS256: el backend firma con la clave privada y el frontend verifica con
+    # la pública (publicada en JWKS). Ya no se comparte un secreto simétrico.
+    ALGORITHM: str = "RS256"
+    JWT_PRIVATE_KEY_PATH: str = "keys/jwt_private.pem"
+    JWT_PUBLIC_KEY_PATH: str = "keys/jwt_public.pem"
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 30
     DEV_TOKEN_LIFETIME: Optional[int] = None
     REFRESH_TOKEN_EXPIRE_DAYS: int = 7

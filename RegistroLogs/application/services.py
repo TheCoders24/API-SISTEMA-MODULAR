@@ -1,7 +1,15 @@
 from ..infrastructure.repositories import BadAttemptRepository, BlockedIPRepository, LogRepository
 import re
 
-SUSPICIOUS_PATTERN = re.compile(r"\b(OR|UNION|SELECT|--|;|/\*|DROP|ALTER|<script>)\b", re.IGNORECASE)
+# Patrones con alta señal de inyección. Evitamos marcar palabras comunes
+# ("OR", ";") que aparecen en textos/JSON legítimos.
+SUSPICIOUS_PATTERN = re.compile(
+    r"(union\s+select|select\s+.+\s+from|drop\s+table|alter\s+table"
+    r"|insert\s+into|delete\s+from|update\s+.+\s+set"
+    r"|--\s|/\*.+\*/|<script\b|javascript:"
+    r"|\bor\b\s+\d+\s*=\s*\d+|\band\b\s+\d+\s*=\s*\d+)",
+    re.IGNORECASE | re.DOTALL,
+)
 
 def is_suspicious(payload: str) -> bool:
     return bool(SUSPICIOUS_PATTERN.search(payload))
