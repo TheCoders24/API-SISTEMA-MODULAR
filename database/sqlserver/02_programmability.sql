@@ -162,6 +162,28 @@ GO
    IMPORTANTE: si usas este procedimiento, NO descuentes el stock tambien
    desde la aplicacion, o se descontara dos veces.
 */
+
+/* 16_commercial.sql agrega estas columnas. Se garantizan aqui para que el
+   script funcione en una base recien creada (el README ejecuta 02 antes que 16).
+   Son idempotentes: 16_commercial las omitira al encontrarlas ya creadas. */
+IF COL_LENGTH(N'dbo.ventas', N'cliente_id') IS NULL
+    ALTER TABLE dbo.ventas ADD cliente_id INT NULL;
+GO
+IF COL_LENGTH(N'dbo.ventas', N'descuento') IS NULL
+    ALTER TABLE dbo.ventas ADD descuento DECIMAL(10,2) NOT NULL
+        CONSTRAINT DF_ventas_descuento DEFAULT (0);
+GO
+IF COL_LENGTH(N'dbo.ventas', N'impuesto') IS NULL
+    ALTER TABLE dbo.ventas ADD impuesto DECIMAL(10,2) NOT NULL
+        CONSTRAINT DF_ventas_impuesto DEFAULT (0);
+GO
+IF COL_LENGTH(N'dbo.ventas', N'forma_pago') IS NULL
+    ALTER TABLE dbo.ventas ADD forma_pago NVARCHAR(50) NULL;
+GO
+IF COL_LENGTH(N'dbo.ventas', N'notas') IS NULL
+    ALTER TABLE dbo.ventas ADD notas NVARCHAR(MAX) NULL;
+GO
+
 CREATE OR ALTER PROCEDURE dbo.usp_realizar_venta
     @usuario_id INT = NULL,
     @detalles   NVARCHAR(MAX),

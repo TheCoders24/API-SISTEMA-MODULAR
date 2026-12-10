@@ -34,6 +34,7 @@ SCRIPTS = [
     "database/sqlserver/16_commercial.sql",
     "database/sqlserver/17_scale.sql",
     "webSocket/infrastructure/database/triggers.sql",
+    "database/sqlserver/15_reportes_generados.sql",
 ]
 
 HOST = os.getenv("MSSQL_HOST", "localhost")
