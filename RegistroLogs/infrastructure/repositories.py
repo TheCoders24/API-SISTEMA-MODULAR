@@ -1,8 +1,3 @@
-<<<<<<< HEAD
-from ..infrastructure.db_postgres import BadAttemptModel, BlockedIPModel, async_session
-from ..infrastructure.db_mongo import db
-from datetime import datetime, timedelta
-=======
 """Repositorios de seguridad. Todo se persiste en SQL Server."""
 
 from datetime import datetime, timedelta, timezone
@@ -12,36 +7,11 @@ import sqlalchemy as sa
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from .db_sqlserver import BadAttemptModel, BlockedIPModel, async_session
->>>>>>> 6fd4e844fc3bcdd902929f7c2c67f4154a1c6fa0
 
 ATTEMPT_WINDOW = timedelta(minutes=30)
 ATTEMPT_THRESHOLD = 10
 BLOCK_DURATION = timedelta(hours=1)
 
-<<<<<<< HEAD
-# PostgreSQL
-class BadAttemptRepository:
-    async def increment(self, ip: str, route: str):
-        async with async_session() as session:
-            attempt = await session.get(BadAttemptModel, {"ip": ip, "route": route})
-            now = datetime.utcnow()
-            if attempt:
-                if attempt.window_expires_at < now:
-                    attempt.attempts = 1
-                    attempt.window_expires_at = now + ATTEMPT_WINDOW
-                else:
-                    attempt.attempts += 1
-                attempt.last_attempt = now
-            else:
-                attempt = BadAttemptModel(
-                    ip=ip,
-                    route=route,
-                    attempts=1,
-                    window_expires_at=now + ATTEMPT_WINDOW,
-                    last_attempt=now
-                )
-                session.add(attempt)
-=======
 
 def _utcnow() -> datetime:
     return datetime.now(timezone.utc).replace(tzinfo=None)
@@ -73,7 +43,6 @@ class BadAttemptRepository:
                 ),
                 {"ip": ip, "route": route, "now": ahora},
             )
->>>>>>> 6fd4e844fc3bcdd902929f7c2c67f4154a1c6fa0
             await session.commit()
 
     async def get_attempts(self, ip: str, route: str) -> int:
@@ -81,18 +50,6 @@ class BadAttemptRepository:
             attempt = await session.get(BadAttemptModel, {"ip": ip, "route": route})
             return attempt.attempts if attempt else 0
 
-<<<<<<< HEAD
-class BlockedIPRepository:
-    async def block(self, ip: str):
-        async with async_session() as session:
-            now = datetime.utcnow()
-            blocked = BlockedIPModel(
-                ip=ip,
-                blocked_until=now + BLOCK_DURATION,
-                reason="Superó límite de intentos"
-            )
-            session.add(blocked)
-=======
 
 class BlockedIPRepository:
     async def block(self, ip: str) -> None:
@@ -109,32 +66,10 @@ class BlockedIPRepository:
                         reason="Superó límite de intentos",
                     )
                 )
->>>>>>> 6fd4e844fc3bcdd902929f7c2c67f4154a1c6fa0
             await session.commit()
 
     async def is_blocked(self, ip: str) -> bool:
         async with async_session() as session:
-<<<<<<< HEAD
-            blocked = await session.get(BlockedIPModel, {"ip": ip})
-            if blocked and blocked.blocked_until > datetime.utcnow():
-                return True
-            return False
-
-# MongoDB
-class LogRepository:
-    async def save_suspicious(self, ip: str, route: str, payload: str, method: str = "POST"):
-        snippet = payload[:200]
-        pattern = "SQL Injection / XSS"  # ejemplo básico
-        log_entry = {
-            "ip": ip,
-            "route": route,
-            "method": method,
-            "pattern": pattern,
-            "payload_snippet": snippet,
-            "created_at": datetime.utcnow()
-        }
-        await db.suspicious_logs.insert_one(log_entry)
-=======
             blocked = await session.get(BlockedIPModel, ip)
             return bool(blocked and blocked.blocked_until and blocked.blocked_until > _utcnow())
 
@@ -185,4 +120,3 @@ class LogRepository:
             sql += " ORDER BY created_at DESC"
             result = await session.execute(sa.text(sql), params)
             return [dict(row._mapping) for row in result.mappings()]
->>>>>>> 6fd4e844fc3bcdd902929f7c2c67f4154a1c6fa0

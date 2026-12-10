@@ -1,9 +1,6 @@
-<<<<<<< HEAD
-=======
 > ⚠️ **Documento histórico (PostgreSQL).** Los triggers y procedimientos
 > vigentes para SQL Server están en `database/sqlserver/02_programmability.sql`.
 
->>>>>>> 6fd4e844fc3bcdd902929f7c2c67f4154a1c6fa0
 CREATE OR REPLACE FUNCTION fn_auditoria_productos()
 RETURNS TRIGGER AS $$
 BEGIN

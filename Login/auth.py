@@ -1,16 +1,9 @@
-<<<<<<< HEAD
-from datetime import datetime, timedelta
-=======
 from datetime import datetime, timedelta, timezone
->>>>>>> 6fd4e844fc3bcdd902929f7c2c67f4154a1c6fa0
 from typing import Optional, Annotated
 
 import os
 import uuid
-<<<<<<< HEAD
-=======
 import hashlib
->>>>>>> 6fd4e844fc3bcdd902929f7c2c67f4154a1c6fa0
 import logging
 
 import sqlalchemy as sa
@@ -32,13 +25,9 @@ from ..database.session import get_db
 load_dotenv()
 logger = logging.getLogger(__name__)
 
-<<<<<<< HEAD
-ENV = os.getenv("ENV", "development").lower()
-=======
 from ..core.config import settings
 
 ENV = settings.ENVIRONMENT.lower()
->>>>>>> 6fd4e844fc3bcdd902929f7c2c67f4154a1c6fa0
 
 ALGORITHM = os.getenv("ALGORITHM", "HS256")
 JWT_ISSUER = os.getenv("JWT_ISSUER", "inventory-api")
@@ -49,23 +38,8 @@ JWT_AUDIENCE = os.getenv("JWT_AUDIENCE", "inventory-client")
 # SECRETOS (CRÍTICO)
 # -------------------------------------------------
 def get_secret_key() -> str:
-<<<<<<< HEAD
-    """
-    Obtiene la clave secreta según el entorno.
-    En producción, si no existe, el sistema NO arranca.
-    """
-    if ENV == "development":
-        return os.getenv("DEV_SECRET", "dev-secret-only-local")
-
-    secret = os.getenv("SECRET_KEY")
-    if not secret:
-        raise RuntimeError("❌ SECRET_KEY no configurada en producción")
-
-    return secret
-=======
     """Única fuente de verdad: la configuración validada de la aplicación."""
     return settings.SECRET_KEY
->>>>>>> 6fd4e844fc3bcdd902929f7c2c67f4154a1c6fa0
 
 
 # -------------------------------------------------
@@ -157,11 +131,7 @@ def create_access_token(
 ) -> str:
     to_encode = data.copy()
 
-<<<<<<< HEAD
-    now = datetime.utcnow()
-=======
     now = datetime.now(timezone.utc).replace(tzinfo=None)
->>>>>>> 6fd4e844fc3bcdd902929f7c2c67f4154a1c6fa0
     expire = now + (
         expires_delta or timedelta(minutes=get_token_expiration_minutes())
     )
@@ -226,12 +196,8 @@ async def validate_token_payload(payload: dict) -> dict:
 # DEPENDENCIAS DE AUTENTICACIÓN
 # -------------------------------------------------
 async def get_current_user(
-<<<<<<< HEAD
-    token: Annotated[str, Depends(oauth2_scheme)]
-=======
     token: Annotated[str, Depends(oauth2_scheme)],
     db: Annotated[AsyncSession, Depends(get_db)],
->>>>>>> 6fd4e844fc3bcdd902929f7c2c67f4154a1c6fa0
 ) -> dict:
     try:
         payload = jwt.decode(
@@ -241,15 +207,6 @@ async def get_current_user(
             audience=JWT_AUDIENCE,
             issuer=JWT_ISSUER
         )
-<<<<<<< HEAD
-        return await validate_token_payload(payload)
-
-    except JWTError as e:
-        logger.warning(f"JWT inválido: {str(e)}")
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Credenciales inválidas",
-=======
 
         # El jti permite revocar tokens (logout / refresh) desde SQL Server.
         jti = payload.get("jti")
@@ -284,7 +241,6 @@ async def get_current_user(
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Token de acceso inválido o expirado",
->>>>>>> 6fd4e844fc3bcdd902929f7c2c67f4154a1c6fa0
             headers={"WWW-Authenticate": "Bearer"},
         )
 
@@ -298,8 +254,6 @@ async def get_current_active_user(
             detail="Usuario inactivo"
         )
     return current_user
-<<<<<<< HEAD
-=======
 
 
 # ------------------------------------------------------------------
@@ -412,4 +366,3 @@ async def revoke_access_token(db: AsyncSession, jti: str) -> None:
         {"jti": jti, "motivo": "logout"},
     )
     await db.commit()
->>>>>>> 6fd4e844fc3bcdd902929f7c2c67f4154a1c6fa0

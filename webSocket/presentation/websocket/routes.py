@@ -1,13 +1,3 @@
-<<<<<<< HEAD
-from fastapi import APIRouter, Depends, HTTPException, WebSocket, WebSocketDisconnect, Query, BackgroundTasks, Request
-from typing import Dict, Any, List, Optional
-from datetime import datetime, timedelta
-import uuid
-import json
-import asyncio
-from ...infrastructure.websocket.manager import ws_manager
-from ...application.notification_service import NotificationService, get_notification_service
-=======
 from fastapi import APIRouter, Depends, HTTPException, WebSocket, WebSocketDisconnect, Query, BackgroundTasks
 from typing import Dict, Any, List, Optional
 from datetime import datetime, timedelta, timezone
@@ -22,7 +12,6 @@ from ...application.notification_service import NotificationService, get_notific
 
 logger = logging.getLogger(__name__)
 
->>>>>>> 6fd4e844fc3bcdd902929f7c2c67f4154a1c6fa0
 from ...presentation.websocket.schemas import (
     BroadcastRequest, 
     UserRole, 
@@ -34,10 +23,6 @@ from fastapi.responses import StreamingResponse
 import psutil
 import time
 
-<<<<<<< HEAD
-websocket_router = APIRouter()
-websocket = websocket_router
-=======
 
 def utc_now() -> datetime:
     return datetime.now(timezone.utc).replace(tzinfo=None)
@@ -47,19 +32,14 @@ websocket_router = APIRouter()
 websocket = websocket_router
 # Router principal expuesto para que main.py pueda montarlo con include_router.
 router = websocket_router
->>>>>>> 6fd4e844fc3bcdd902929f7c2c67f4154a1c6fa0
 
 # ========== ENDPOINTS EXISTENTES (MANTENER Y CORREGIR) ==========
 
 @websocket_router.post("/websocket/admin/broadcast")
 async def admin_broadcast(
     broadcast_data: BroadcastRequest,
-<<<<<<< HEAD
-    notification_service: NotificationService = Depends(get_notification_service)
-=======
     notification_service: NotificationService = Depends(get_notification_service),
     admin: dict = Depends(require_roles("admin")),
->>>>>>> 6fd4e844fc3bcdd902929f7c2c67f4154a1c6fa0
 ):
     """Broadcast avanzado para administradores"""
     try:
@@ -67,11 +47,7 @@ async def admin_broadcast(
         broadcast_message = {
             "type": "admin_broadcast",
             "data": broadcast_data.message,
-<<<<<<< HEAD
-            "timestamp": datetime.now().isoformat(),
-=======
             "timestamp": utc_now().isoformat(),
->>>>>>> 6fd4e844fc3bcdd902929f7c2c67f4154a1c6fa0
             "broadcast_id": str(uuid.uuid4())
         }
         
@@ -100,11 +76,7 @@ async def admin_broadcast(
             "message": f"Broadcast enviado a {sent_count} clientes",
             "broadcast_id": broadcast_message["broadcast_id"],
             "recipient_count": sent_count,
-<<<<<<< HEAD
-            "timestamp": datetime.now().isoformat()
-=======
             "timestamp": utc_now().isoformat()
->>>>>>> 6fd4e844fc3bcdd902929f7c2c67f4154a1c6fa0
         }
         
     except Exception as e:
@@ -126,31 +98,16 @@ async def extended_health_check():
         uptime_hours=24,
         message_throughput=0,
         connection_success_rate=95,
-<<<<<<< HEAD
-        timestamp=datetime.now()
-    )
-    
-    return health_status.dict()
-=======
         timestamp=utc_now()
     )
     
     return health_status.model_dump()
->>>>>>> 6fd4e844fc3bcdd902929f7c2c67f4154a1c6fa0
 
 @websocket_router.websocket("/connect/{user_id}/{channel}")
 async def websocket_endpoint(
     websocket: WebSocket,
     user_id: str,
     channel: str,
-<<<<<<< HEAD
-    background_tasks: BackgroundTasks
-):
-    """Endpoint principal para conexiones WebSocket"""
-    try:
-        await ws_manager.connect(websocket, channel, user_id)
-        
-=======
     token: Optional[str] = Query(None),
 ):
     """Endpoint principal: exige JWT válido en el query param ``token``."""
@@ -175,25 +132,10 @@ async def websocket_endpoint(
     try:
         await ws_manager.connect(websocket, channel, metadata)
 
->>>>>>> 6fd4e844fc3bcdd902929f7c2c67f4154a1c6fa0
         welcome_message = {
             "type": "connection_established",
             "message": f"Conectado al canal {channel}",
             "user_id": user_id,
-<<<<<<< HEAD
-            "timestamp": datetime.now().isoformat()
-        }
-        await websocket.send_json(welcome_message)
-        
-        while True:
-            try:
-                data = await websocket.receive_json()
-                
-                if data.get("type") == "ping":
-                    await websocket.send_json({
-                        "type": "pong",
-                        "timestamp": datetime.now().isoformat()
-=======
             "timestamp": utc_now().isoformat(),
         }
         await websocket.send_json(welcome_message)
@@ -206,42 +148,20 @@ async def websocket_endpoint(
                     await websocket.send_json({
                         "type": "pong",
                         "timestamp": utc_now().isoformat(),
->>>>>>> 6fd4e844fc3bcdd902929f7c2c67f4154a1c6fa0
                     })
                 elif data.get("type") == "broadcast":
                     if channel.startswith("admin_"):
                         await ws_manager.broadcast(channel, data)
-<<<<<<< HEAD
-                
-=======
 
->>>>>>> 6fd4e844fc3bcdd902929f7c2c67f4154a1c6fa0
             except WebSocketDisconnect:
                 break
             except Exception as e:
                 error_msg = ErrorMessageManager.get_error_message(
-<<<<<<< HEAD
-                    ErrorType.MESSAGE_PROCESSING_ERROR,
-                    str(e)
-=======
                     ErrorType.INTERNAL_ERROR, str(e)
->>>>>>> 6fd4e844fc3bcdd902929f7c2c67f4154a1c6fa0
                 )
                 await websocket.send_json({
                     "type": "error",
                     "message": error_msg,
-<<<<<<< HEAD
-                    "timestamp": datetime.now().isoformat()
-                })
-                
-    except WebSocketDisconnect:
-        ws_manager.disconnect(websocket, channel, user_id)
-    except Exception as e:
-        error_msg = ErrorMessageManager.get_error_message(
-            ErrorType.CONNECTION_ERROR,
-            str(e)
-        )
-=======
                     "timestamp": utc_now().isoformat(),
                 })
 
@@ -250,26 +170,16 @@ async def websocket_endpoint(
     except Exception as e:
         logger.exception("Error en la conexión WebSocket")
         error_msg = ErrorMessageManager.get_error_message(ErrorType.INTERNAL_ERROR, str(e))
->>>>>>> 6fd4e844fc3bcdd902929f7c2c67f4154a1c6fa0
         try:
             await websocket.send_json({
                 "type": "error",
                 "message": error_msg,
-<<<<<<< HEAD
-                "timestamp": datetime.now().isoformat()
-            })
-        except:
-            pass
-        finally:
-            ws_manager.disconnect(websocket, channel, user_id)
-=======
                 "timestamp": utc_now().isoformat(),
             })
         except Exception as send_error:
             logger.debug("No se pudo enviar el error al cliente: %s", send_error)
     finally:
         await ws_manager.disconnect(websocket, channel)
->>>>>>> 6fd4e844fc3bcdd902929f7c2c67f4154a1c6fa0
 
 @websocket_router.get("/websocket/stats")
 async def get_connection_stats():
@@ -286,11 +196,7 @@ async def get_connection_stats():
                 channel: len(connections) 
                 for channel, connections in ws_manager.active_connections.items()
             },
-<<<<<<< HEAD
-            "timestamp": datetime.now().isoformat()
-=======
             "timestamp": utc_now().isoformat()
->>>>>>> 6fd4e844fc3bcdd902929f7c2c67f4154a1c6fa0
         }
     except Exception as e:
         error_msg = ErrorMessageManager.get_error_message(
@@ -303,25 +209,6 @@ async def get_connection_stats():
 async def send_to_user(
     user_id: str,
     message: Dict[str, Any],
-<<<<<<< HEAD
-    notification_service: NotificationService = Depends(get_notification_service)
-):
-    """Enviar mensaje a un usuario específico"""
-    try:
-        # Asumiendo que ws_manager tiene método send_to_user
-        success = False
-        for channel, connections in ws_manager.active_connections.items():
-            for connection in connections:
-                if hasattr(connection, 'user_id') and connection.user_id == user_id:
-                    try:
-                        await connection.websocket.send_json(message)
-                        success = True
-                        break
-                    except:
-                        continue
-            if success:
-                break
-=======
     notification_service: NotificationService = Depends(get_notification_service),
     admin: dict = Depends(require_roles("admin")),
 ):
@@ -336,17 +223,12 @@ async def send_to_user(
                     break
                 except Exception as e:
                     logger.debug("No se pudo enviar a usuario %s: %s", user_id, e)
->>>>>>> 6fd4e844fc3bcdd902929f7c2c67f4154a1c6fa0
         
         if success:
             return {
                 "status": "success",
                 "message": f"Mensaje enviado al usuario {user_id}",
-<<<<<<< HEAD
-                "timestamp": datetime.now().isoformat()
-=======
                 "timestamp": utc_now().isoformat()
->>>>>>> 6fd4e844fc3bcdd902929f7c2c67f4154a1c6fa0
             }
         else:
             error_msg = ErrorMessageManager.get_error_message(
@@ -367,39 +249,12 @@ async def send_to_user(
 @websocket_router.delete("/websocket/disconnect-user/{user_id}")
 async def disconnect_user(
     user_id: str,
-<<<<<<< HEAD
-    background_tasks: BackgroundTasks
-=======
     background_tasks: BackgroundTasks,
     admin: dict = Depends(require_roles("admin")),
->>>>>>> 6fd4e844fc3bcdd902929f7c2c67f4154a1c6fa0
 ):
     """Desconectar a un usuario específico"""
     try:
         disconnected = False
-<<<<<<< HEAD
-        channels_to_cleanup = []
-        
-        for channel, connections in ws_manager.active_connections.items():
-            for connection in list(connections):
-                if hasattr(connection, 'user_id') and connection.user_id == user_id:
-                    try:
-                        await connection.websocket.close(code=1000, reason="Disconnected by admin")
-                        connections.remove(connection)
-                        disconnected = True
-                    except:
-                        continue
-            
-            # Marcar canal para limpieza si está vacío
-            if not connections:
-                channels_to_cleanup.append(channel)
-        
-        # Limpiar canales vacíos
-        for channel in channels_to_cleanup:
-            if channel in ws_manager.active_connections:
-                del ws_manager.active_connections[channel]
-        
-=======
 
         for connection, meta in list(ws_manager.connection_metadata.items()):
             if meta.get("user_id") == user_id:
@@ -410,16 +265,11 @@ async def disconnect_user(
                 await ws_manager.disconnect(connection, meta.get("channel"))
                 disconnected = True
 
->>>>>>> 6fd4e844fc3bcdd902929f7c2c67f4154a1c6fa0
         if disconnected:
             return {
                 "status": "success",
                 "message": f"Usuario {user_id} desconectado",
-<<<<<<< HEAD
-                "timestamp": datetime.now().isoformat()
-=======
                 "timestamp": utc_now().isoformat()
->>>>>>> 6fd4e844fc3bcdd902929f7c2c67f4154a1c6fa0
             }
         else:
             error_msg = ErrorMessageManager.get_error_message(
@@ -446,14 +296,6 @@ async def list_active_channels():
     try:
         channels = []
         for channel_name, connections in ws_manager.active_connections.items():
-<<<<<<< HEAD
-            # Obtener user_ids únicos de las conexiones
-            user_ids = set()
-            for connection in connections:
-                if hasattr(connection, 'user_id') and connection.user_id:
-                    user_ids.add(connection.user_id)
-            
-=======
             user_ids = {
                 meta.get("user_id")
                 for connection in connections
@@ -461,7 +303,6 @@ async def list_active_channels():
                 and meta.get("user_id")
             }
 
->>>>>>> 6fd4e844fc3bcdd902929f7c2c67f4154a1c6fa0
             channels.append({
                 "channel": channel_name,
                 "connections": len(connections),
@@ -473,43 +314,17 @@ async def list_active_channels():
         raise HTTPException(status_code=500, detail=error_msg)
 
 @websocket_router.delete("/websocket/channels/{channel_name}")
-<<<<<<< HEAD
-async def close_channel(channel_name: str, background_tasks: BackgroundTasks):
-=======
 async def close_channel(
     channel_name: str,
     background_tasks: BackgroundTasks,
     admin: dict = Depends(require_roles("admin")),
 ):
->>>>>>> 6fd4e844fc3bcdd902929f7c2c67f4154a1c6fa0
     """Forzar cierre de un canal"""
     try:
         if channel_name not in ws_manager.active_connections:
             raise HTTPException(status_code=404, detail="Canal no encontrado")
         
         disconnected_count = 0
-<<<<<<< HEAD
-        # Crear una copia de la lista para iterar
-        connections = list(ws_manager.active_connections[channel_name])
-        
-        for connection in connections:
-            try:
-                await connection.websocket.close(code=1000, reason="Channel closed by admin")
-                disconnected_count += 1
-                # Remover la conexión del manager
-                ws_manager.active_connections[channel_name].remove(connection)
-            except:
-                continue
-        
-        # Limpiar canal si está vacío
-        if not ws_manager.active_connections[channel_name]:
-            del ws_manager.active_connections[channel_name]
-        
-        return {
-            "message": f"Canal {channel_name} cerrado",
-            "disconnected_users": disconnected_count,
-            "timestamp": datetime.now().isoformat()
-=======
         connections = list(ws_manager.active_connections[channel_name])
 
         for connection in connections:
@@ -524,7 +339,6 @@ async def close_channel(
             "message": f"Canal {channel_name} cerrado",
             "disconnected_users": disconnected_count,
             "timestamp": utc_now().isoformat()
->>>>>>> 6fd4e844fc3bcdd902929f7c2c67f4154a1c6fa0
         }
     except Exception as e:
         error_msg = ErrorMessageManager.get_error_message(ErrorType.INTERNAL_ERROR, str(e))
@@ -543,11 +357,7 @@ async def live_connections():
             yield f"data: {json.dumps({
                 'total_connections': total_connections,
                 'active_channels': active_channels,
-<<<<<<< HEAD
-                'timestamp': datetime.now().isoformat()
-=======
                 'timestamp': utc_now().isoformat()
->>>>>>> 6fd4e844fc3bcdd902929f7c2c67f4154a1c6fa0
             })}\n\n"
             await asyncio.sleep(5)
     
@@ -559,17 +369,6 @@ async def list_connected_users():
     """Listar todos los usuarios conectados"""
     try:
         users = []
-<<<<<<< HEAD
-        for channel, connections in ws_manager.active_connections.items():
-            for connection in connections:
-                if hasattr(connection, 'user_id') and hasattr(connection, 'connected_at'):
-                    users.append({
-                        "user_id": connection.user_id,
-                        "channel": channel,
-                        "connected_since": connection.connected_at.isoformat(),
-                        "connection_duration": (datetime.now() - connection.connected_at).total_seconds()
-                    })
-=======
         for connection, meta in ws_manager.connection_metadata.items():
             connected_at = meta.get("connected_at")
             if meta.get("user_id") and connected_at:
@@ -579,7 +378,6 @@ async def list_connected_users():
                     "connected_since": connected_at.isoformat(),
                     "connection_duration": (utc_now() - connected_at).total_seconds(),
                 })
->>>>>>> 6fd4e844fc3bcdd902929f7c2c67f4154a1c6fa0
         return {"connected_users": users, "total": len(users)}
     except Exception as e:
         error_msg = ErrorMessageManager.get_error_message(ErrorType.INTERNAL_ERROR, str(e))
@@ -590,17 +388,6 @@ async def user_connection_info(user_id: str):
     """Información detallada de usuario"""
     try:
         user_connections = []
-<<<<<<< HEAD
-        for channel, connections in ws_manager.active_connections.items():
-            for connection in connections:
-                if hasattr(connection, 'user_id') and connection.user_id == user_id:
-                    user_connections.append({
-                        "channel": channel,
-                        "connected_since": connection.connected_at.isoformat() if hasattr(connection, 'connected_at') else datetime.now().isoformat(),
-                        "duration_seconds": (datetime.now() - (connection.connected_at if hasattr(connection, 'connected_at') else datetime.now())).total_seconds()
-                    })
-        
-=======
         for meta in ws_manager.connection_metadata.values():
             if meta.get("user_id") == user_id:
                 connected_at = meta.get("connected_at") or utc_now()
@@ -611,7 +398,6 @@ async def user_connection_info(user_id: str):
                 })
 
 
->>>>>>> 6fd4e844fc3bcdd902929f7c2c67f4154a1c6fa0
         return {
             "user_id": user_id,
             "active_connections": len(user_connections),
@@ -624,15 +410,11 @@ async def user_connection_info(user_id: str):
 
 # 4. Mensajería Avanzada
 @websocket_router.post("/websocket/messages/bulk")
-<<<<<<< HEAD
-async def bulk_messages(messages: List[Dict[str, Any]], background_tasks: BackgroundTasks):
-=======
 async def bulk_messages(
     messages: List[Dict[str, Any]],
     background_tasks: BackgroundTasks,
     admin: dict = Depends(require_roles("admin")),
 ):
->>>>>>> 6fd4e844fc3bcdd902929f7c2c67f4154a1c6fa0
     """Enviar mensajes masivos a múltiples usuarios"""
     try:
         sent_count = 0
@@ -643,21 +425,6 @@ async def bulk_messages(
                 user_id = message.get("user_id")
                 message_data = message.get("data", {})
                 success = False
-<<<<<<< HEAD
-                
-                for channel, connections in ws_manager.active_connections.items():
-                    for connection in connections:
-                        if hasattr(connection, 'user_id') and connection.user_id == user_id:
-                            try:
-                                await connection.websocket.send_json(message_data)
-                                success = True
-                                break
-                            except:
-                                continue
-                    if success:
-                        break
-                
-=======
 
                 for connection, meta in ws_manager.connection_metadata.items():
                     if meta.get("user_id") == user_id:
@@ -668,17 +435,12 @@ async def bulk_messages(
                         except Exception as e:
                             logger.debug("Error enviando mensaje masivo: %s", e)
 
->>>>>>> 6fd4e844fc3bcdd902929f7c2c67f4154a1c6fa0
                 if success:
                     sent_count += 1
                 else:
                     failed_count += 1
-<<<<<<< HEAD
-            except:
-=======
             except Exception as e:
                 logger.debug("Error procesando mensaje masivo: %s", e)
->>>>>>> 6fd4e844fc3bcdd902929f7c2c67f4154a1c6fa0
                 failed_count += 1
         
         return {
@@ -695,27 +457,16 @@ async def bulk_messages(
 async def schedule_message(
     message_data: Dict[str, Any],
     background_tasks: BackgroundTasks,
-<<<<<<< HEAD
-    schedule_time: datetime = Query(None)
-=======
     schedule_time: datetime = Query(None),
     admin: dict = Depends(require_roles("admin")),
->>>>>>> 6fd4e844fc3bcdd902929f7c2c67f4154a1c6fa0
 ):
     """Programar mensaje para envío futuro"""
     try:
         if not schedule_time:
-<<<<<<< HEAD
-            schedule_time = datetime.now() + timedelta(minutes=5)
-        
-        async def send_scheduled_message():
-            delay = (schedule_time - datetime.now()).total_seconds()
-=======
             schedule_time = utc_now() + timedelta(minutes=5)
         
         async def send_scheduled_message():
             delay = (schedule_time - utc_now()).total_seconds()
->>>>>>> 6fd4e844fc3bcdd902929f7c2c67f4154a1c6fa0
             if delay > 0:
                 await asyncio.sleep(delay)
                 channel = message_data.get("channel", "notifications")
@@ -728,11 +479,7 @@ async def schedule_message(
             "status": "scheduled",
             "scheduled_time": schedule_time.isoformat(),
             "message_id": str(uuid.uuid4()),
-<<<<<<< HEAD
-            "current_time": datetime.now().isoformat()
-=======
             "current_time": utc_now().isoformat()
->>>>>>> 6fd4e844fc3bcdd902929f7c2c67f4154a1c6fa0
         }
     except Exception as e:
         error_msg = ErrorMessageManager.get_error_message(ErrorType.INTERNAL_ERROR, str(e))
@@ -747,15 +494,9 @@ async def usage_analytics(
     """Analytics de uso del sistema WebSocket"""
     try:
         if not start_date:
-<<<<<<< HEAD
-            start_date = datetime.now() - timedelta(days=7)
-        if not end_date:
-            end_date = datetime.now()
-=======
             start_date = utc_now() - timedelta(days=7)
         if not end_date:
             end_date = utc_now()
->>>>>>> 6fd4e844fc3bcdd902929f7c2c67f4154a1c6fa0
         
         return {
             "period": {
@@ -792,11 +533,7 @@ async def performance_metrics():
                 "active_channels": len(ws_manager.active_connections),
                 "connection_rate_per_minute": 0
             },
-<<<<<<< HEAD
-            "timestamp": datetime.now().isoformat()
-=======
             "timestamp": utc_now().isoformat()
->>>>>>> 6fd4e844fc3bcdd902929f7c2c67f4154a1c6fa0
         }
     except Exception as e:
         error_msg = ErrorMessageManager.get_error_message(ErrorType.INTERNAL_ERROR, str(e))
@@ -804,14 +541,10 @@ async def performance_metrics():
 
 # 6. Sistema de Notificaciones
 @websocket_router.post("/websocket/notifications/system")
-<<<<<<< HEAD
-async def system_notification(notification: Dict[str, Any]):
-=======
 async def system_notification(
     notification: Dict[str, Any],
     admin: dict = Depends(require_roles("admin")),
 ):
->>>>>>> 6fd4e844fc3bcdd902929f7c2c67f4154a1c6fa0
     """Enviar notificación del sistema a todos los usuarios"""
     try:
         system_message = {
@@ -819,11 +552,7 @@ async def system_notification(
             "priority": notification.get("priority", "info"),
             "title": notification.get("title", "System Notification"),
             "message": notification.get("message", ""),
-<<<<<<< HEAD
-            "timestamp": datetime.now().isoformat(),
-=======
             "timestamp": utc_now().isoformat(),
->>>>>>> 6fd4e844fc3bcdd902929f7c2c67f4154a1c6fa0
             "notification_id": str(uuid.uuid4())
         }
         
@@ -868,11 +597,7 @@ async def detailed_health_check():
                     "usage_percent": cpu_percent
                 }
             },
-<<<<<<< HEAD
-            "timestamp": datetime.now().isoformat(),
-=======
             "timestamp": utc_now().isoformat(),
->>>>>>> 6fd4e844fc3bcdd902929f7c2c67f4154a1c6fa0
             "uptime_seconds": time.time() - psutil.boot_time()
         }
     except Exception as e:
@@ -881,13 +606,9 @@ async def detailed_health_check():
 
 # 8. Backup y Restore
 @websocket_router.get("/websocket/backup/export")
-<<<<<<< HEAD
-async def export_configuration():
-=======
 async def export_configuration(
     admin: dict = Depends(require_roles("admin")),
 ):
->>>>>>> 6fd4e844fc3bcdd902929f7c2c67f4154a1c6fa0
     """Exportar configuración actual del WebSocket"""
     try:
         config = {
@@ -897,11 +618,7 @@ async def export_configuration(
             },
             "total_connections": sum(len(conns) for conns in ws_manager.active_connections.values()),
             "active_channels": list(ws_manager.active_connections.keys()),
-<<<<<<< HEAD
-            "exported_at": datetime.now().isoformat(),
-=======
             "exported_at": utc_now().isoformat(),
->>>>>>> 6fd4e844fc3bcdd902929f7c2c67f4154a1c6fa0
             "version": "1.0"
         }
         return config
@@ -925,11 +642,7 @@ async def rate_limiting_info():
                 "messages_sent": 0,
                 "connections_established": 0
             },
-<<<<<<< HEAD
-            "timestamp": datetime.now().isoformat()
-=======
             "timestamp": utc_now().isoformat()
->>>>>>> 6fd4e844fc3bcdd902929f7c2c67f4154a1c6fa0
         }
     except Exception as e:
         error_msg = ErrorMessageManager.get_error_message(ErrorType.INTERNAL_ERROR, str(e))
@@ -942,11 +655,7 @@ async def system_info():
     try:
         return {
             "server": {
-<<<<<<< HEAD
-                "start_time": datetime.now().isoformat(),
-=======
                 "start_time": utc_now().isoformat(),
->>>>>>> 6fd4e844fc3bcdd902929f7c2c67f4154a1c6fa0
                 "python_version": "3.8+",
                 "fastapi_version": "0.68.0+"
             },

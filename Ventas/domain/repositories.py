@@ -1,9 +1,5 @@
 from abc import ABC, abstractmethod
-<<<<<<< HEAD
-from typing import List, Optional
-=======
 from typing import Any, Dict, List, Optional
->>>>>>> 6fd4e844fc3bcdd902929f7c2c67f4154a1c6fa0
 from datetime import datetime
 from .entities import Venta, EstadisticasVentas, ProductoVenta
 
@@ -19,8 +15,6 @@ class VentaRepository(ABC):
     @abstractmethod
     def save(self, venta: Venta) -> Venta:
         pass
-<<<<<<< HEAD
-=======
 
     @abstractmethod
     def crear_venta_atomica(
@@ -38,7 +32,6 @@ class VentaRepository(ABC):
     @abstractmethod
     def eliminar_venta_atomica(self, venta_id: int) -> bool:
         pass
->>>>>>> 6fd4e844fc3bcdd902929f7c2c67f4154a1c6fa0
     
     @abstractmethod
     def delete(self, venta_id: int) -> bool:

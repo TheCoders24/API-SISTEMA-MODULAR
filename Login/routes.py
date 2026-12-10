@@ -1,41 +1,5 @@
 # login/routes.py
 
-<<<<<<< HEAD
-from fastapi import APIRouter, Depends, HTTPException, status, Body, Response
-from sqlalchemy.ext.asyncio import AsyncSession
-import sqlalchemy as sa
-from datetime import timedelta
-from typing import Annotated
-import logging
-
-from ..database.session import get_db
-
-from ..Api_keys_Session.domain.entities.repositories.api_keys_repository_impl import (
-    MongoAPIKeyRepository
-)
-from ..Api_keys_Session.application.service.api_keys_service import (
-    CreateAPIKeyUseCase
-)
-from ..Api_keys_Session.presentation.schemas.api_keys_schemas import (
-    APIKeyCreate
-)
-
-from .auth import (
-    get_current_active_user,
-    create_access_token,
-    authenticate_user,
-    get_password_hash,
-    get_token_expiration_minutes,
-)
-
-from .schemas import (
-    UsuarioResponseWithAPIKey,
-    UsuarioCreate,
-    UsuarioResponse,
-    UsuarioUpdate,
-    Token,
-    UsuarioLogin,
-=======
 import logging
 from datetime import datetime, timedelta, timezone
 from typing import Annotated, Optional
@@ -72,7 +36,6 @@ from .schemas import (
     UsuarioLogin,
     UsuarioResponse,
     UsuarioUpdate,
->>>>>>> 6fd4e844fc3bcdd902929f7c2c67f4154a1c6fa0
 )
 
 logger = logging.getLogger(__name__)
@@ -101,11 +64,7 @@ async def get_user_by_email(db: AsyncSession, email: str):
 
 @router.post(
     "/register",
-<<<<<<< HEAD
-    response_model=Token,
-=======
     response_model=TokenWithUser,
->>>>>>> 6fd4e844fc3bcdd902929f7c2c67f4154a1c6fa0
     status_code=status.HTTP_201_CREATED
 )
 async def register_user(
@@ -126,14 +85,6 @@ async def register_user(
             user_data.password.get_secret_value()
         )
 
-<<<<<<< HEAD
-        # 3️⃣ Crear usuario
-        result = await db.execute(
-            sa.text("""
-                INSERT INTO usuarios (nombre, email, password, is_active)
-                VALUES (:nombre, :email, :password, TRUE)
-                RETURNING id, nombre, email, is_active
-=======
         # 3️⃣ Crear usuario (SQL Server: OUTPUT ... INTO para convivir con triggers)
         result = await db.execute(
             sa.text("""
@@ -152,7 +103,6 @@ async def register_user(
                 VALUES (:nombre, :email, :password, 1);
 
                 SELECT id, nombre, email, is_active FROM @Inserted;
->>>>>>> 6fd4e844fc3bcdd902929f7c2c67f4154a1c6fa0
             """),
             {
                 "nombre": user_data.nombre.strip(),
@@ -167,18 +117,6 @@ async def register_user(
                 detail="No se pudo crear el usuario"
             )
 
-<<<<<<< HEAD
-        await db.commit()
-
-        # 4️⃣ Crear API Key
-        api_key_repository = MongoAPIKeyRepository()
-        use_case = CreateAPIKeyUseCase(api_key_repository)
-        api_key_response = await use_case.execute(
-            user_id=str(new_user["id"])
-        )
-
-        # 5️⃣ Crear JWT
-=======
         # Rol por defecto: vendedor (sembrado en 03_seed.sql).
         await db.execute(
             sa.text(
@@ -204,46 +142,32 @@ async def register_user(
 
         # 5️⃣ Crear JWT
         roles = await get_user_roles(str(new_user["id"]), db)
->>>>>>> 6fd4e844fc3bcdd902929f7c2c67f4154a1c6fa0
         access_token = create_access_token(
             data={
                 "sub": str(new_user["id"]),
                 "email": new_user["email"],
                 "nombre": new_user["nombre"],
-<<<<<<< HEAD
-                "is_active": True
-=======
                 "is_active": True,
                 "roles": roles,
->>>>>>> 6fd4e844fc3bcdd902929f7c2c67f4154a1c6fa0
             },
             expires_delta=timedelta(
                 minutes=get_token_expiration_minutes()
             )
         )
 
-<<<<<<< HEAD
-=======
         refresh = create_refresh_token({"sub": str(new_user["id"])})
         await store_refresh_token(db, new_user["id"], refresh)
 
->>>>>>> 6fd4e844fc3bcdd902929f7c2c67f4154a1c6fa0
         # 6️⃣ Respuesta final
         return {
             "access_token": access_token,
             "token_type": "bearer",
-<<<<<<< HEAD
-=======
             "refresh_token": refresh,
->>>>>>> 6fd4e844fc3bcdd902929f7c2c67f4154a1c6fa0
             "user": {
                 "id": new_user["id"],
                 "nombre": new_user["nombre"],
                 "email": new_user["email"],
-<<<<<<< HEAD
-=======
                 "activo": bool(new_user["is_active"]),
->>>>>>> 6fd4e844fc3bcdd902929f7c2c67f4154a1c6fa0
                 "api_key": api_key_response["raw_key"]
             }
         }
@@ -262,10 +186,6 @@ async def register_user(
 # LOGIN
 # ==============================================================
 
-<<<<<<< HEAD
-@router.post("/login", response_model=Token)
-async def login_for_access_token(
-=======
 async def _verificar_rate_limit(db: AsyncSession, ip: str, email: str) -> None:
     """Máximo 10 intentos por IP+cuenta en 1 minuto, de forma atómica."""
     ahora = datetime.now(timezone.utc).replace(tzinfo=None)
@@ -307,17 +227,13 @@ async def _verificar_rate_limit(db: AsyncSession, ip: str, email: str) -> None:
 @router.post("/login", response_model=Token)
 async def login_for_access_token(
     request: Request,
->>>>>>> 6fd4e844fc3bcdd902929f7c2c67f4154a1c6fa0
     response: Response,
     form_data: UsuarioLogin = Body(...),
     db: AsyncSession = Depends(get_db)
 ):
-<<<<<<< HEAD
-=======
     ip = request.client.host if request.client else "unknown"
     await _verificar_rate_limit(db, ip, form_data.email)
 
->>>>>>> 6fd4e844fc3bcdd902929f7c2c67f4154a1c6fa0
     user = await authenticate_user(
         db,
         form_data.email,
@@ -337,42 +253,20 @@ async def login_for_access_token(
             detail="Usuario inactivo"
         )
 
-<<<<<<< HEAD
-=======
     roles = await get_user_roles(str(user["id"]), db)
->>>>>>> 6fd4e844fc3bcdd902929f7c2c67f4154a1c6fa0
     access_token = create_access_token(
         data={
             "sub": str(user["id"]),
             "email": user["email"],
             "nombre": user["nombre"],
-<<<<<<< HEAD
-            "is_active": user["is_active"]
-=======
             "is_active": user["is_active"],
             "roles": roles,
->>>>>>> 6fd4e844fc3bcdd902929f7c2c67f4154a1c6fa0
         },
         expires_delta=timedelta(
             minutes=get_token_expiration_minutes()
         )
     )
 
-<<<<<<< HEAD
-    # Cookie segura (opcional)
-    response.set_cookie(
-        key="session_token",
-        value=access_token,
-        httponly=True,
-        secure=True,
-        samesite="strict",
-        max_age=get_token_expiration_minutes() * 60
-    )
-
-    return {
-        "access_token": access_token,
-        "token_type": "bearer"
-=======
     # El JWT se entrega solo en el body: no se establece cookie session_token.
 
     refresh = create_refresh_token({"sub": str(user["id"])})
@@ -382,7 +276,6 @@ async def login_for_access_token(
         "access_token": access_token,
         "token_type": "bearer",
         "refresh_token": refresh,
->>>>>>> 6fd4e844fc3bcdd902929f7c2c67f4154a1c6fa0
     }
 
 
@@ -414,8 +307,6 @@ async def update_current_user(
 ):
     update_data = user_data.model_dump(exclude_unset=True)
 
-<<<<<<< HEAD
-=======
     # Whitelist: solo columnas permitidas para evitar SQL dinámico inseguro.
     allowed_fields = {"nombre", "password"}
     update_data = {
@@ -424,7 +315,6 @@ async def update_current_user(
         if key in allowed_fields
     }
 
->>>>>>> 6fd4e844fc3bcdd902929f7c2c67f4154a1c6fa0
     if "password" in update_data:
         update_data["password"] = get_password_hash(
             update_data["password"].get_secret_value()
@@ -442,12 +332,6 @@ async def update_current_user(
 
     result = await db.execute(
         sa.text(f"""
-<<<<<<< HEAD
-            UPDATE usuarios
-            SET {set_clause}
-            WHERE id = :user_id
-            RETURNING id, nombre, email, is_active
-=======
             SET NOCOUNT ON;
 
             DECLARE @Updated TABLE (
@@ -464,7 +348,6 @@ async def update_current_user(
             WHERE id = :user_id;
 
             SELECT id, nombre, email, is_active FROM @Updated;
->>>>>>> 6fd4e844fc3bcdd902929f7c2c67f4154a1c6fa0
         """),
         {"user_id": current_user["id"], **update_data}
     )
@@ -499,8 +382,6 @@ async def read_current_user_alias(
         "email": current_user["email"],
         "activo": current_user["activo"]
     }
-<<<<<<< HEAD
-=======
 
 
 # ==============================================================
@@ -583,4 +464,3 @@ async def logout_all(
         await revoke_access_token(db, jti)
     await revoke_all_refresh_tokens(db, int(current_user["sub"]))
     return None
->>>>>>> 6fd4e844fc3bcdd902929f7c2c67f4154a1c6fa0

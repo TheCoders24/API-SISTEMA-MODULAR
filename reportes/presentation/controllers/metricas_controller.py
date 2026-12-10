@@ -1,11 +1,7 @@
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from typing import Optional
 import logging
-<<<<<<< HEAD
-from ...infraestructure.services.metricas_service import MetricasService
-=======
 from ...infrastructure.services.metricas_service import MetricasService
->>>>>>> 6fd4e844fc3bcdd902929f7c2c67f4154a1c6fa0
 from ...domain.entities.metricas import Periodo
 
 router = APIRouter(prefix="/api/metricas", tags=["metricas"])
@@ -34,11 +30,7 @@ async def obtener_dashboard(
         logger.error(f"Error al obtener dashboard: {str(e)}")
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-<<<<<<< HEAD
-            detail=f"Error al cargar dashboard: {str(e)}"
-=======
             detail="Error al cargar dashboard"
->>>>>>> 6fd4e844fc3bcdd902929f7c2c67f4154a1c6fa0
         )
 
 @router.get("/realtime")
@@ -59,11 +51,7 @@ async def obtener_metricas_realtime(
         logger.error(f"Error al obtener métricas en tiempo real: {str(e)}")
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-<<<<<<< HEAD
-            detail=f"Error al cargar métricas en tiempo real: {str(e)}"
-=======
             detail="Error al cargar métricas en tiempo real"
->>>>>>> 6fd4e844fc3bcdd902929f7c2c67f4154a1c6fa0
         )
 
 @router.get("/historico")
@@ -89,11 +77,7 @@ async def obtener_metricas_historicas(
         logger.error(f"Error al obtener datos históricos: {str(e)}")
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-<<<<<<< HEAD
-            detail=f"Error al cargar datos históricos: {str(e)}"
-=======
             detail="Error al cargar datos históricos"
->>>>>>> 6fd4e844fc3bcdd902929f7c2c67f4154a1c6fa0
         )
 
 @router.post("/kpis")
@@ -118,9 +102,5 @@ async def crear_kpi_config(
         logger.error(f"Error al crear KPI: {str(e)}")
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-<<<<<<< HEAD
-            detail=f"Error al crear KPI: {str(e)}"
-=======
             detail="Error al crear KPI"
->>>>>>> 6fd4e844fc3bcdd902929f7c2c67f4154a1c6fa0
         )

@@ -10,14 +10,11 @@ class DetalleVentaDTO(BaseModel):
 class CrearVentaDTO(BaseModel):
     detalles: List[DetalleVentaDTO]
     usuario_id: Optional[int] = None
-<<<<<<< HEAD
-=======
     cliente_id: Optional[int] = None
     descuento: float = 0
     impuesto: float = 0
     forma_pago: Optional[str] = None
     notas: Optional[str] = None
->>>>>>> 6fd4e844fc3bcdd902929f7c2c67f4154a1c6fa0
 
 class VentaResponseDTO(BaseModel):
     id: int

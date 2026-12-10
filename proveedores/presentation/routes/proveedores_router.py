@@ -1,14 +1,3 @@
-<<<<<<< HEAD
-from fastapi import APIRouter, Depends, HTTPException, Path, Query, status
-from sqlalchemy.ext.asyncio import AsyncSession
-from ...application.proveedores_service import ProveedoresService
-from ...infrastructure.proveedores_repository import ProveedoresRepository
-from ...domain.schemas import ProveedorCreate,ProveedorUpdate,ProveedorOut
-from ....database.session import get_db
-from typing import List, Optional
-from pydantic import BaseModel, EmailStr, Field
-from datetime import datetime
-=======
 from fastapi import APIRouter, Depends, HTTPException, Path, Query, Response, status
 from sqlalchemy.ext.asyncio import AsyncSession
 from ...application.proveedores_service import ProveedoresService
@@ -20,38 +9,10 @@ from ...domain.schemas import (
 )
 from ....database.session import get_db
 from typing import List
->>>>>>> 6fd4e844fc3bcdd902929f7c2c67f4154a1c6fa0
 
 # Configuración del router
 proveedores_router = APIRouter(prefix="/proveedores", tags=["proveedores"])
 
-<<<<<<< HEAD
-# Schemas basados en tu tabla
-class ProveedoresBase(BaseModel):
-    nombre: str = Field(..., min_length=1, max_length=100, description="Nombre del proveedor")
-    contacto: Optional[str] = Field(None, max_length=100, description="Persona de contacto")
-    telefono: Optional[str] = Field(None, max_length=20, description="Teléfono de contacto")
-    email: Optional[EmailStr] = Field(None, description="Email de contacto")
-
-class ProveedoresCreate(ProveedoresBase):
-    pass
-
-class ProveedoresUpdate(BaseModel):
-    nombre: Optional[str] = Field(None, min_length=1, max_length=100)
-    contacto: Optional[str] = Field(None, max_length=100)
-    telefono: Optional[str] = Field(None, max_length=20)
-    email: Optional[EmailStr] = Field(None)
-
-class ProveedoresOut(ProveedoresBase):
-    id: int
-    fecha_creacion: Optional[datetime] = None
-    fecha_actualizacion: Optional[datetime] = None
-    
-    class Config:
-        from_attributes = True
-
-=======
->>>>>>> 6fd4e844fc3bcdd902929f7c2c67f4154a1c6fa0
 # Dependencia para el servicio
 async def get_proveedores_service(session: AsyncSession = Depends(get_db)) -> ProveedoresService:
     repo = ProveedoresRepository(session)
@@ -59,15 +20,12 @@ async def get_proveedores_service(session: AsyncSession = Depends(get_db)) -> Pr
 
 #endpoint mostrar_Proveedores
 @proveedores_router.get(
-<<<<<<< HEAD
-=======
     "",
     include_in_schema=False,
     response_model=List[ProveedoresOut],
     status_code=status.HTTP_200_OK,
 )
 @proveedores_router.get(
->>>>>>> 6fd4e844fc3bcdd902929f7c2c67f4154a1c6fa0
     "/",
     response_model=List[ProveedoresOut],
     status_code=status.HTTP_200_OK,
@@ -94,11 +52,7 @@ async def listar_proveedores(
     except Exception as e:
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-<<<<<<< HEAD
-            detail=f"Error al obtener proveedores: {str(e)}"
-=======
             detail="Error al obtener proveedores"
->>>>>>> 6fd4e844fc3bcdd902929f7c2c67f4154a1c6fa0
         )
 
 #endpoint obtener_proveedor_por_id
@@ -128,11 +82,7 @@ async def obtener_proveedor(
     except Exception as e:
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-<<<<<<< HEAD
-            detail=f"Error al obtener el proveedor: {str(e)}"
-=======
             detail="Error al obtener el proveedor"
->>>>>>> 6fd4e844fc3bcdd902929f7c2c67f4154a1c6fa0
         )
 
 #endpoint crear_proveedor
@@ -163,11 +113,7 @@ async def crear_proveedor(
     except Exception as e:
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-<<<<<<< HEAD
-            detail=f"Error al crear el proveedor: {str(e)}"
-=======
             detail="Error al crear el proveedor"
->>>>>>> 6fd4e844fc3bcdd902929f7c2c67f4154a1c6fa0
         )
 
 #endpoint actualizar_proveedor
@@ -183,59 +129,22 @@ async def actualizar_proveedor(
     proveedor_id: int = Path(..., gt=0, description="ID del proveedor"),
     service: ProveedoresService = Depends(get_proveedores_service)
 ):
-<<<<<<< HEAD
-    try:
-        proveedor_actualizado = await service.actualizar_proveedor(proveedor_id, proveedor_data)
-        return proveedor_actualizado
-    except HTTPException:
-        raise
-    except Exception as e:
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Error al actualizar el proveedor: {str(e)}"
-        )
-=======
     """PATCH parcial: delega al servicio; 404/422 los resuelve el handler global."""
     return await service.actualizar_proveedor(proveedor_id, proveedor_data)
->>>>>>> 6fd4e844fc3bcdd902929f7c2c67f4154a1c6fa0
 
 #endpoint eliminar_proveedor
 @proveedores_router.delete(
     "/{proveedor_id}",
-<<<<<<< HEAD
-    status_code=status.HTTP_200_OK,
-    summary="Eliminar un proveedor",
-    description="Elimina un proveedor del sistema"
-=======
     status_code=status.HTTP_204_NO_CONTENT,
     summary="Eliminar un proveedor",
     description="Elimina un proveedor del sistema (404 si no existe)"
->>>>>>> 6fd4e844fc3bcdd902929f7c2c67f4154a1c6fa0
 )
 async def eliminar_proveedor(
     proveedor_id: int = Path(..., gt=0, description="ID del proveedor"),
     service: ProveedoresService = Depends(get_proveedores_service)
-<<<<<<< HEAD
-):
-    try:
-        await service.eliminar_proveedor(proveedor_id)
-        
-        return {
-            "message": f"Proveedor con ID {proveedor_id} eliminado correctamente",
-            "proveedor_id": proveedor_id
-        }
-    except HTTPException:
-        raise
-    except Exception as e:
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Error al eliminar el proveedor: {str(e)}"
-        )
-=======
 ) -> Response:
     await service.eliminar_proveedor(proveedor_id)  # 404 si no existe
     return Response(status_code=status.HTTP_204_NO_CONTENT)
->>>>>>> 6fd4e844fc3bcdd902929f7c2c67f4154a1c6fa0
 
 #endpoint buscar_proveedores_por_nombre
 @proveedores_router.get(
@@ -264,9 +173,5 @@ async def buscar_proveedores(
     except Exception as e:
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-<<<<<<< HEAD
-            detail=f"Error al buscar proveedores: {str(e)}"
-=======
             detail="Error al buscar proveedores"
->>>>>>> 6fd4e844fc3bcdd902929f7c2c67f4154a1c6fa0
         )

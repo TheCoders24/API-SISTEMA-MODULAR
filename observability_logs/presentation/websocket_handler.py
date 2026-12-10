@@ -1,15 +1,6 @@
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect, Query
 from typing import Optional
 import asyncio
-<<<<<<< HEAD
-from datetime import datetime
-# from infrastructure.websocket import WebSocketPublisher, SubscriptionType
-from ..infrastructure.websocket import WebSocketPublisher, SubscriptionType
-
-
-router = APIRouter(prefix="/ws", tags=["websocket"])
-publisher = WebSocketPublisher()
-=======
 
 import sqlalchemy as sa
 from jose import JWTError, jwt
@@ -57,19 +48,12 @@ async def _autorizar_admin(websocket: WebSocket, token: Optional[str]) -> bool:
             await websocket.close(code=1008, reason="Token revocado")
             return False
     return True
->>>>>>> 6fd4e844fc3bcdd902929f7c2c67f4154a1c6fa0
 
 
 @router.websocket("/logs")
 async def logs_websocket(
     websocket: WebSocket,
     type: str = Query("all"),
-<<<<<<< HEAD
-    filter: Optional[str] = Query(None)
-):
-    """WebSocket para logs en tiempo real"""
-    
-=======
     filter: Optional[str] = Query(None),
     token: Optional[str] = Query(None),
 ):
@@ -77,7 +61,6 @@ async def logs_websocket(
     if not await _autorizar_admin(websocket, token):
         return
 
->>>>>>> 6fd4e844fc3bcdd902929f7c2c67f4154a1c6fa0
     # Validar tipo de suscripción
     try:
         sub_type = SubscriptionType(type.lower())
@@ -93,36 +76,6 @@ async def logs_websocket(
             await websocket.receive_text()
             
     except WebSocketDisconnect:
-<<<<<<< HEAD
-        publisher.disconnect(websocket)
-
-
-@router.websocket("/dashboard")
-async def dashboard_websocket(websocket: WebSocket):
-    """Dashboard completo en tiempo real (solo admin)"""
-    await websocket.accept()
-    
-    try:
-        while True:
-            # Stats simulados - conectar con repositorio real
-            stats = {
-                "timestamp": datetime.utcnow().isoformat(),
-                "logs_per_second": 12.5,
-                "active_alerts": 3,
-                "top_ips": ["192.168.1.100", "10.0.0.23", "172.16.0.45"],
-                "error_rate": 0.5,
-                "categories": {
-                    "auth": 45,
-                    "security": 12,
-                    "system": 78,
-                    "api": 34
-                }
-            }
-            
-            await websocket.send_json(stats)
-            await asyncio.sleep(5)
-            
-=======
         await publisher.disconnect(websocket)
 
 
@@ -157,6 +110,5 @@ async def dashboard_websocket(websocket: WebSocket, token: Optional[str] = Query
             await websocket.send_json(payload)
             await asyncio.sleep(5)
 
->>>>>>> 6fd4e844fc3bcdd902929f7c2c67f4154a1c6fa0
     except WebSocketDisconnect:
         pass

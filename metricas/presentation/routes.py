@@ -1,11 +1,7 @@
 # metricas/routes.py
 from fastapi import APIRouter, HTTPException, status, Query, Depends
 from typing import List, Optional
-<<<<<<< HEAD
-from datetime import datetime, timedelta
-=======
 from datetime import datetime, timedelta, timezone
->>>>>>> 6fd4e844fc3bcdd902929f7c2c67f4154a1c6fa0
 
 from ..models.models import (
     Periodo, TipoGrafico, DashboardCompleto, MetricaDetalle,
@@ -43,11 +39,7 @@ async def obtener_dashboard(
     except Exception as e:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-<<<<<<< HEAD
-            detail=f"Error obteniendo dashboard: {str(e)}"
-=======
             detail="Error obteniendo dashboard"
->>>>>>> 6fd4e844fc3bcdd902929f7c2c67f4154a1c6fa0
         )
 
 # ========== MÉTRICAS INDIVIDUALES ==========
@@ -67,11 +59,7 @@ async def obtener_metrica(metrica_id: str):
     except Exception as e:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-<<<<<<< HEAD
-            detail=f"Error obteniendo métrica: {str(e)}"
-=======
             detail="Error obteniendo métrica"
->>>>>>> 6fd4e844fc3bcdd902929f7c2c67f4154a1c6fa0
         )
 
 # ========== GRÁFICOS ==========
@@ -102,11 +90,7 @@ async def obtener_grafico(
     except Exception as e:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-<<<<<<< HEAD
-            detail=f"Error obteniendo gráfico: {str(e)}"
-=======
             detail="Error obteniendo gráfico"
->>>>>>> 6fd4e844fc3bcdd902929f7c2c67f4154a1c6fa0
         )
 
 @router.post("/graficos/personalizar", response_model=GraficoMetrica)
@@ -121,11 +105,7 @@ async def crear_grafico_personalizado(
     except Exception as e:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-<<<<<<< HEAD
-            detail=f"Error creando gráfico: {str(e)}"
-=======
             detail="Error creando gráfico"
->>>>>>> 6fd4e844fc3bcdd902929f7c2c67f4154a1c6fa0
         )
 
 # ========== SERIES TEMPORALES ==========
@@ -140,15 +120,9 @@ async def obtener_serie_temporal(
     try:
         # Si no se especifican fechas, usar último mes
         if not fecha_inicio:
-<<<<<<< HEAD
-            fecha_inicio = datetime.utcnow() - timedelta(days=30)
-        if not fecha_fin:
-            fecha_fin = datetime.utcnow()
-=======
             fecha_inicio = datetime.now(timezone.utc).replace(tzinfo=None) - timedelta(days=30)
         if not fecha_fin:
             fecha_fin = datetime.now(timezone.utc).replace(tzinfo=None)
->>>>>>> 6fd4e844fc3bcdd902929f7c2c67f4154a1c6fa0
         
         if fecha_inicio >= fecha_fin:
             raise HTTPException(
@@ -171,11 +145,7 @@ async def obtener_serie_temporal(
     except Exception as e:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-<<<<<<< HEAD
-            detail=f"Error obteniendo serie temporal: {str(e)}"
-=======
             detail="Error obteniendo serie temporal"
->>>>>>> 6fd4e844fc3bcdd902929f7c2c67f4154a1c6fa0
         )
 
 # ========== ANÁLISIS COMPARATIVO ==========
@@ -190,11 +160,7 @@ async def comparar_metricas(
     except Exception as e:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-<<<<<<< HEAD
-            detail=f"Error comparando métricas: {str(e)}"
-=======
             detail="Error comparando métricas"
->>>>>>> 6fd4e844fc3bcdd902929f7c2c67f4154a1c6fa0
         )
 
 # ========== ALERTAS ==========
@@ -206,11 +172,7 @@ async def obtener_todas_alertas():
     except Exception as e:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-<<<<<<< HEAD
-            detail=f"Error obteniendo alertas: {str(e)}"
-=======
             detail="Error obteniendo alertas"
->>>>>>> 6fd4e844fc3bcdd902929f7c2c67f4154a1c6fa0
         )
 
 @router.get("/alertas/activas", response_model=List[AlertaMetrica])
@@ -223,11 +185,7 @@ async def obtener_alertas_activas(
     except Exception as e:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-<<<<<<< HEAD
-            detail=f"Error obteniendo alertas activas: {str(e)}"
-=======
             detail="Error obteniendo alertas activas"
->>>>>>> 6fd4e844fc3bcdd902929f7c2c67f4154a1c6fa0
         )
 
 # ========== TENDENCIAS ==========
@@ -255,11 +213,7 @@ async def calcular_tendencia(
     except Exception as e:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-<<<<<<< HEAD
-            detail=f"Error calculando tendencia: {str(e)}"
-=======
             detail="Error calculando tendencia"
->>>>>>> 6fd4e844fc3bcdd902929f7c2c67f4154a1c6fa0
         )
 
 # ========== CONFIGURACIÓN ==========
@@ -270,22 +224,13 @@ async def configurar_dashboard(configuracion: ConfiguracionDashboard):
         # En una implementación real, guardarías esta configuración
         return {
             "mensaje": "Configuración guardada exitosamente",
-<<<<<<< HEAD
-            "configuracion": configuracion.dict(),
-            "fecha_actualizacion": datetime.utcnow().isoformat()
-=======
             "configuracion": configuracion.model_dump(),
             "fecha_actualizacion": datetime.now(timezone.utc).replace(tzinfo=None).isoformat()
->>>>>>> 6fd4e844fc3bcdd902929f7c2c67f4154a1c6fa0
         }
     except Exception as e:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-<<<<<<< HEAD
-            detail=f"Error configurando dashboard: {str(e)}"
-=======
             detail="Error configurando dashboard"
->>>>>>> 6fd4e844fc3bcdd902929f7c2c67f4154a1c6fa0
         )
 
 # ========== ESTADÍSTICAS RÁPIDAS ==========
@@ -314,9 +259,5 @@ async def obtener_estadisticas_rapidas():
     except Exception as e:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-<<<<<<< HEAD
-            detail=f"Error obteniendo estadísticas: {str(e)}"
-=======
             detail="Error obteniendo estadísticas"
->>>>>>> 6fd4e844fc3bcdd902929f7c2c67f4154a1c6fa0
         )

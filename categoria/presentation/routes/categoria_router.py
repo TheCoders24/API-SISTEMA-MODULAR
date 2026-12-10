@@ -1,11 +1,7 @@
 from fastapi import APIRouter, Depends, HTTPException, logger, status
 from sqlalchemy.ext.asyncio import AsyncSession
 from typing import List
-<<<<<<< HEAD
-from ...infraestructura.categoria_repository import CategoriaRepository
-=======
 from ...infrastructure.categoria_repository import CategoriaRepository
->>>>>>> 6fd4e844fc3bcdd902929f7c2c67f4154a1c6fa0
 from ...application.categoria_service import CategoriaService
 from ....database.session import get_db
 from ...domain.models import Categoria, CategoriaBase, CategoriaCreate, CategoriaOut
@@ -36,11 +32,7 @@ async def listar_todas_categorias(
     - skip: Número de categorías a saltar (para paginación)
     - limit: Número máximo de categorías a devolver (para paginación)
     """
-<<<<<<< HEAD
-    return await service.obtener_todas_categorias()
-=======
     return await service.obtener_todas_categorias(skip, limit)
->>>>>>> 6fd4e844fc3bcdd902929f7c2c67f4154a1c6fa0
 
 @categoria_router.get(
     "/{categoria_id}", 
@@ -100,11 +92,7 @@ async def crear_categoria(
     except ValueError as e:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-<<<<<<< HEAD
-            detail=str(e)
-=======
             detail="Error interno"
->>>>>>> 6fd4e844fc3bcdd902929f7c2c67f4154a1c6fa0
         )
     except Exception as e:
         logger.error(f"Error al crear categoría: {str(e)}")

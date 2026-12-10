@@ -4,17 +4,6 @@
 # ============================================================
 
 fastapi[standard]==0.113.0
-<<<<<<< HEAD
-pydantic==2.8.0
-
-# librerias a instalar para que el proyecto funcione correctamente
-- pip install sqlalchemy asyncpg
-- pip install python-jose[cryptography]
-- pip install passlib
-- python -m pip install "pymongo[srv]"
-- pip install bcrypt
-- pip install asyncpg psycopg2-binary
-=======
 uvicorn[standard]==0.30.6
 pydantic==2.8.2
 pydantic-settings==2.4.0
@@ -38,4 +27,3 @@ pandas==2.2.2
 matplotlib==3.9.2
 prometheus-client==0.20.0
 reportlab==4.2.5
->>>>>>> 6fd4e844fc3bcdd902929f7c2c67f4154a1c6fa0

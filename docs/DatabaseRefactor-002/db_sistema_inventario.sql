@@ -1,6 +1,4 @@
 
-<<<<<<< HEAD
-=======
 -- ============================================================
 -- ⚠️ OBSOLETO: script PostgreSQL.
 -- La versión vigente para SQL Server está en:
@@ -11,7 +9,6 @@
 -- Se conserva solo como referencia histórica.
 -- ============================================================
 
->>>>>>> 6fd4e844fc3bcdd902929f7c2c67f4154a1c6fa0
 -- Tabla: Categorias
 CREATE TABLE Categorias (
     id SERIAL PRIMARY KEY,

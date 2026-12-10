@@ -1,10 +1,3 @@
-<<<<<<< HEAD
-from ..database.postgres_connection import get_db_connection
-class PostgreSQLListener:
-    async def start(self):
-        conn = await get_db_connection()
-        await conn.add_listener("data_changes", self._handle_event)
-=======
 """Listener de mensajes sobre SQL Server.
 
 SQL Server no ofrece ``LISTEN/NOTIFY``; los mensajes pendientes se consultan
@@ -56,4 +49,3 @@ class MessageQueueListener:
 
 
 message_queue_listener = MessageQueueListener()
->>>>>>> 6fd4e844fc3bcdd902929f7c2c67f4154a1c6fa0

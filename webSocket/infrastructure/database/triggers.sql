@@ -1,7 +1,3 @@
-<<<<<<< HEAD
-CREATE TRIGGER notify_changes AFTER INSERT ON ventas
-FOR EACH ROW EXECUTE FUNCTION pg_notify('data_changes', json_build_object('table', 'ventas', 'data', row_to_json(NEW)));
-=======
 -- Equivalente en SQL Server del antiguo trigger de notificación:
 -- publica los cambios de dbo.ventas en dbo.message_queue (canal data_changes).
 USE [db_sistema_inventario];
@@ -31,4 +27,3 @@ BEGIN
     FROM inserted AS i;
 END;
 GO
->>>>>>> 6fd4e844fc3bcdd902929f7c2c67f4154a1c6fa0
