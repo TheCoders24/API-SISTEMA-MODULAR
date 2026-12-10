@@ -1,9 +1,14 @@
+<<<<<<< HEAD
 from fastapi import APIRouter, Depends, HTTPException, Query, status, Body
+=======
+from fastapi import APIRouter, Depends, HTTPException, Query, status, Body, Response
+>>>>>>> 6fd4e844fc3bcdd902929f7c2c67f4154a1c6fa0
 from typing import List, Optional, Dict, Any
 import logging
 from datetime import datetime
 from pydantic import BaseModel, Field
 
+<<<<<<< HEAD
 # Importar servicios - CORREGIDO: 'infrastructure' no 'infraestructure'
 try:
    
@@ -23,6 +28,20 @@ try:
 except ImportError:
     from domain.entities.metricas import Periodo, Tendencia
     from domain.entities.Alertas import TipoAlerta, SeveridadAlerta
+=======
+import csv
+import io
+
+import sqlalchemy as sa
+from reportlab.lib.pagesizes import letter
+from reportlab.pdfgen import canvas
+
+from ....database.session import async_session
+from ...infrastructure.services.metricas_service import MetricasService
+from ...infrastructure.services.alertas_service import AlertasService
+from ...domain.entities.metricas import Periodo, Tendencia
+from ...domain.entities.Alertas import TipoAlerta, SeveridadAlerta
+>>>>>>> 6fd4e844fc3bcdd902929f7c2c67f4154a1c6fa0
 
 # Crear router
 router = APIRouter()
@@ -131,7 +150,11 @@ async def obtener_dashboard(
         logger.error(f"Error al obtener dashboard: {str(e)}")
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+<<<<<<< HEAD
             detail=f"Error al cargar dashboard: {str(e)}"
+=======
+            detail="Error al cargar dashboard"
+>>>>>>> 6fd4e844fc3bcdd902929f7c2c67f4154a1c6fa0
         )
 
 @router.get("/realtime", response_model=RealtimeMetricsResponse)
@@ -148,7 +171,11 @@ async def obtener_metricas_realtime(
         logger.error(f"Error al obtener métricas en tiempo real: {str(e)}")
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+<<<<<<< HEAD
             detail=f"Error al cargar métricas en tiempo real: {str(e)}"
+=======
+            detail="Error al cargar métricas en tiempo real"
+>>>>>>> 6fd4e844fc3bcdd902929f7c2c67f4154a1c6fa0
         )
 
 @router.get("/historico")
@@ -174,7 +201,11 @@ async def obtener_metricas_historicas(
         logger.error(f"Error al obtener datos históricos: {str(e)}")
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+<<<<<<< HEAD
             detail=f"Error al cargar datos históricos: {str(e)}"
+=======
+            detail="Error al cargar datos históricos"
+>>>>>>> 6fd4e844fc3bcdd902929f7c2c67f4154a1c6fa0
         )
 
 @router.get("/resumen")
@@ -199,7 +230,11 @@ async def obtener_resumen_metricas(
         logger.error(f"Error al obtener resumen: {str(e)}")
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+<<<<<<< HEAD
             detail=f"Error al cargar resumen: {str(e)}"
+=======
+            detail="Error al cargar resumen"
+>>>>>>> 6fd4e844fc3bcdd902929f7c2c67f4154a1c6fa0
         )
 
 # =========== ENDPOINTS DE ALERTAS ===========
@@ -222,7 +257,11 @@ async def obtener_alertas_activas(
         logger.error(f"Error al obtener alertas: {str(e)}")
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+<<<<<<< HEAD
             detail=f"Error al cargar alertas: {str(e)}"
+=======
+            detail="Error al cargar alertas"
+>>>>>>> 6fd4e844fc3bcdd902929f7c2c67f4154a1c6fa0
         )
 
 @router.post("/alertas", response_model=AlertaResponse, status_code=status.HTTP_201_CREATED)
@@ -241,7 +280,11 @@ async def crear_alerta(
         logger.error(f"Error al crear alerta: {str(e)}")
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+<<<<<<< HEAD
             detail=f"Error al crear alerta: {str(e)}"
+=======
+            detail="Error al crear alerta"
+>>>>>>> 6fd4e844fc3bcdd902929f7c2c67f4154a1c6fa0
         )
 
 @router.get("/alertas/estadisticas", response_model=EstadisticasAlertasResponse)
@@ -258,7 +301,11 @@ async def obtener_estadisticas_alertas(
         logger.error(f"Error al obtener estadísticas: {str(e)}")
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+<<<<<<< HEAD
             detail=f"Error al cargar estadísticas: {str(e)}"
+=======
+            detail="Error al cargar estadísticas"
+>>>>>>> 6fd4e844fc3bcdd902929f7c2c67f4154a1c6fa0
         )
 
 @router.put("/alertas/{alerta_id}/resolver")
@@ -307,7 +354,11 @@ async def resolver_alerta(
         logger.error(f"Error al resolver alerta: {str(e)}")
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+<<<<<<< HEAD
             detail=f"Error al resolver alerta: {str(e)}"
+=======
+            detail="Error al resolver alerta"
+>>>>>>> 6fd4e844fc3bcdd902929f7c2c67f4154a1c6fa0
         )
 
 @router.get("/alertas/{alerta_id}")
@@ -338,7 +389,11 @@ async def obtener_alerta_detalle(
         logger.error(f"Error al obtener alerta: {str(e)}")
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+<<<<<<< HEAD
             detail=f"Error al cargar alerta: {str(e)}"
+=======
+            detail="Error al cargar alerta"
+>>>>>>> 6fd4e844fc3bcdd902929f7c2c67f4154a1c6fa0
         )
 
 # =========== ENDPOINTS DE CONFIGURACIÓN ===========
@@ -364,7 +419,11 @@ async def crear_kpi_config(
         logger.error(f"Error al crear KPI: {str(e)}")
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+<<<<<<< HEAD
             detail=f"Error al crear KPI: {str(e)}"
+=======
+            detail="Error al crear KPI"
+>>>>>>> 6fd4e844fc3bcdd902929f7c2c67f4154a1c6fa0
         )
 
 # Endpoint adicional para probar la conexión
@@ -377,4 +436,78 @@ async def test_endpoint():
         "status": "ok",
         "message": "Rutas de métricas y alertas funcionando",
         "timestamp": datetime.now().isoformat()
+<<<<<<< HEAD
     }
+=======
+    }
+
+
+@router.get("/reportes/ventas/export")
+async def exportar_ventas_csv():
+    """Exporta las ventas reales de SQL Server a CSV."""
+    async with async_session() as session:
+        resultado = await session.execute(
+            sa.text(
+                """
+                SELECT v.id, v.fecha, v.total, v.descuento, v.impuesto,
+                       v.estado, ISNULL(c.nombre, '') AS cliente
+                FROM dbo.ventas v
+                LEFT JOIN dbo.clientes c ON c.id = v.cliente_id
+                ORDER BY v.fecha DESC
+                """
+            )
+        )
+        filas = resultado.mappings().all()
+
+    buf = io.StringIO()
+    escritor = csv.writer(buf)
+    columnas = ("id", "fecha", "total", "descuento", "impuesto", "estado", "cliente")
+    escritor.writerow(columnas)
+    for fila in filas:
+        escritor.writerow([fila[c] for c in columnas])
+
+    return Response(
+        content=buf.getvalue(),
+        media_type="text/csv; charset=utf-8",
+        headers={"Content-Disposition": "attachment; filename=ventas.csv"},
+    )
+
+
+@router.get("/reportes/ventas/pdf")
+async def exportar_ventas_pdf():
+    """Exporta un resumen de ventas en PDF."""
+    async with async_session() as session:
+        resultado = await session.execute(
+            sa.text(
+                """
+                SELECT TOP (50) v.id, v.fecha, v.total, v.estado
+                FROM dbo.ventas v ORDER BY v.fecha DESC
+                """
+            )
+        )
+        filas = resultado.mappings().all()
+
+    buf = io.BytesIO()
+    pdf = canvas.Canvas(buf, pagesize=letter)
+    y = 750
+    pdf.setFont("Helvetica-Bold", 14)
+    pdf.drawString(50, y, "Reporte de ventas")
+    y -= 30
+    pdf.setFont("Helvetica", 9)
+    for fila in filas:
+        texto = (
+            f"#{fila['id']}  {fila['fecha']}  {fila['total']}  {fila['estado']}"
+        )
+        pdf.drawString(50, y, texto)
+        y -= 14
+        if y < 50:
+            pdf.showPage()
+            y = 750
+    pdf.save()
+
+    return Response(
+        content=buf.getvalue(),
+        media_type="application/pdf",
+        headers={"Content-Disposition": "attachment; filename=ventas.pdf"},
+    )
+>>>>>>> 6fd4e844fc3bcdd902929f7c2c67f4154a1c6fa0

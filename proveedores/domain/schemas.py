@@ -1,4 +1,8 @@
+<<<<<<< HEAD
 from pydantic import BaseModel, EmailStr, Field
+=======
+from pydantic import BaseModel, ConfigDict, EmailStr, Field
+>>>>>>> 6fd4e844fc3bcdd902929f7c2c67f4154a1c6fa0
 from typing import Optional
 from datetime import datetime
 
@@ -20,5 +24,9 @@ class ProveedorUpdate(BaseModel):
 class ProveedorOut(ProveedorBase):
     id: int
     
+<<<<<<< HEAD
     class Config:
         from_attributes = True
+=======
+    model_config = ConfigDict(from_attributes=True)
+>>>>>>> 6fd4e844fc3bcdd902929f7c2c67f4154a1c6fa0

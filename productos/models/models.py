@@ -1,3 +1,4 @@
+<<<<<<< HEAD
 from sqlalchemy.orm import declarative_base, relationship
 from sqlalchemy import Column, Integer, String, Float, ForeignKey, Text, Numeric
 
@@ -37,3 +38,11 @@ class Producto(Base):
     class Config:
         orm_mode = True
         
+=======
+"""Modelos de productos (re-exportados desde ``database.models``)."""
+
+from ...database.base import Base
+from ...database.models import Categoria, Producto, Proveedor
+
+__all__ = ["Base", "Categoria", "Proveedor", "Producto"]
+>>>>>>> 6fd4e844fc3bcdd902929f7c2c67f4154a1c6fa0

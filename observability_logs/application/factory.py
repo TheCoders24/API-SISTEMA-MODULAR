@@ -1,4 +1,8 @@
+<<<<<<< HEAD
 from datetime import datetime
+=======
+from datetime import datetime, timezone
+>>>>>>> 6fd4e844fc3bcdd902929f7c2c67f4154a1c6fa0
 from typing import Optional, Dict, Any
 from ..domain.entities import LogEntry
 from ..domain.enums import LogLevel, LogCategory
@@ -30,7 +34,11 @@ class LogFactory:
             ip=context.ip,
             endpoint=context.endpoint,
             metadata=metadata or {},
+<<<<<<< HEAD
             timestamp=datetime.utcnow()
+=======
+            timestamp=datetime.now(timezone.utc).replace(tzinfo=None)
+>>>>>>> 6fd4e844fc3bcdd902929f7c2c67f4154a1c6fa0
         )
     
     @staticmethod

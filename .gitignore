@@ -4,4 +4,11 @@
 # Byte-compiled / optimized / DLL files
 __pycache__/
 *.py[cod]
+<<<<<<< HEAD
 *$py.class
+=======
+*$py.class
+# Variables de entorno (secretos)
+.env
+
+>>>>>>> 6fd4e844fc3bcdd902929f7c2c67f4154a1c6fa0

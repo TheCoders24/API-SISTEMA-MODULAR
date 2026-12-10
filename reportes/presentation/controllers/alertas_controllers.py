@@ -1,7 +1,11 @@
 from fastapi import APIRouter, Depends, HTTPException, Query, status, Body
 from typing import List, Optional
 import logging
+<<<<<<< HEAD
 from ...infraestructure.services.alertas_service import AlertasService
+=======
+from ...infrastructure.services.alertas_service import AlertasService
+>>>>>>> 6fd4e844fc3bcdd902929f7c2c67f4154a1c6fa0
 from ...domain.entities.Alertas import TipoAlerta, SeveridadAlerta
 
 router = APIRouter(prefix="/api/alertas", tags=["alertas"])
@@ -33,7 +37,11 @@ async def obtener_alertas_activas(
         logger.error(f"Error al obtener alertas: {str(e)}")
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+<<<<<<< HEAD
             detail=f"Error al cargar alertas: {str(e)}"
+=======
+            detail="Error al cargar alertas"
+>>>>>>> 6fd4e844fc3bcdd902929f7c2c67f4154a1c6fa0
         )
 
 @router.post("/")
@@ -67,7 +75,11 @@ async def crear_alerta(
         logger.error(f"Error al crear alerta: {str(e)}")
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+<<<<<<< HEAD
             detail=f"Error al crear alerta: {str(e)}"
+=======
+            detail="Error al crear alerta"
+>>>>>>> 6fd4e844fc3bcdd902929f7c2c67f4154a1c6fa0
         )
 
 @router.get("/estadisticas")
@@ -87,7 +99,11 @@ async def obtener_estadisticas(
         logger.error(f"Error al obtener estadísticas: {str(e)}")
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+<<<<<<< HEAD
             detail=f"Error al cargar estadísticas: {str(e)}"
+=======
+            detail="Error al cargar estadísticas"
+>>>>>>> 6fd4e844fc3bcdd902929f7c2c67f4154a1c6fa0
         )
 
 @router.put("/{alerta_id}/resolver")
@@ -108,11 +124,19 @@ async def resolver_alerta(
     except ValueError as e:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
+<<<<<<< HEAD
             detail=str(e)
+=======
+            detail="Error interno"
+>>>>>>> 6fd4e844fc3bcdd902929f7c2c67f4154a1c6fa0
         )
     except Exception as e:
         logger.error(f"Error al resolver alerta: {str(e)}")
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+<<<<<<< HEAD
             detail=f"Error al resolver alerta: {str(e)}"
+=======
+            detail="Error al resolver alerta"
+>>>>>>> 6fd4e844fc3bcdd902929f7c2c67f4154a1c6fa0
         )

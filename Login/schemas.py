@@ -5,7 +5,11 @@ from typing import Optional
 
 
 # ───────────────────────────────────────────────
+<<<<<<< HEAD
 # API KEY (alineado con Api_keys_Session)
+=======
+# API KEY (legacy: el paquete canónico es api_keys/)
+>>>>>>> 6fd4e844fc3bcdd902929f7c2c67f4154a1c6fa0
 # ───────────────────────────────────────────────
 
 class APIKeyCreate(BaseModel):
@@ -80,6 +84,20 @@ class UsuarioResponseWithAPIKey(UsuarioResponse):
 class Token(BaseModel):
     access_token: str
     token_type: str = "bearer"
+<<<<<<< HEAD
+=======
+    refresh_token: Optional[str] = None
+
+
+class RefreshTokenRequest(BaseModel):
+    refresh_token: str = Field(..., min_length=10)
+
+
+class TokenWithUser(Token):
+    """Respuesta de registro: incluye la API Key en bruto del nuevo usuario."""
+
+    user: UsuarioResponseWithAPIKey
+>>>>>>> 6fd4e844fc3bcdd902929f7c2c67f4154a1c6fa0
 
 
 # ─────────────────────────────

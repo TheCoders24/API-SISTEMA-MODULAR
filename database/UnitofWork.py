@@ -1,3 +1,4 @@
+<<<<<<< HEAD
 # database/UnitOfWork.py
 from sqlalchemy.ext.asyncio import AsyncSession
 from .session import async_session
@@ -9,10 +10,28 @@ class UnitOfWork:
     Uso recomendado:
         async with UnitOfWork() as uow:
             # usar uow.session y uow.mongo
+=======
+from contextlib import asynccontextmanager
+
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from .session import async_session
+
+
+class UnitOfWork:
+    """Unidad de trabajo sobre la sesión SQL Server compartida.
+
+    Uso:
+        async with UnitOfWork() as uow:
+            repositorio = ProductRepository(uow.session)
+            ...
+    El commit se hace automáticamente al salir sin excepción.
+>>>>>>> 6fd4e844fc3bcdd902929f7c2c67f4154a1c6fa0
     """
 
     def __init__(self):
         self.session: AsyncSession | None = None
+<<<<<<< HEAD
         self.mongo = None
 
     async def __aenter__(self):
@@ -139,3 +158,24 @@ class UnitOfWork:
             await self._transaction.rollback()
             self._transaction = None
 """
+=======
+
+    async def __aenter__(self) -> "UnitOfWork":
+        self.session = async_session()
+        return self
+
+    async def __aexit__(self, exc_type, exc_val, exc_tb):
+        try:
+            if exc_type:
+                await self.session.rollback()
+            else:
+                await self.session.commit()
+        finally:
+            await self.session.close()
+            self.session = None
+
+    @asynccontextmanager
+    async def transaction(self):
+        async with self as uow:
+            yield uow
+>>>>>>> 6fd4e844fc3bcdd902929f7c2c67f4154a1c6fa0

@@ -1,0 +1,79 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+
+    services:
+      sqlserver:
+        image: mcr.microsoft.com/mssql/server:2022-latest
+        env:
+          ACCEPT_EULA: "Y"
+          MSSQL_SA_PASSWORD: ${{ secrets.MSSQL_SA_PASSWORD }}
+          MSSQL_PID: Developer
+        ports:
+          - 1433:1433
+        options: >-
+          --health-cmd "bash -c '</dev/tcp/127.0.0.1/1433'"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 30
+          --health-start-period 20s
+
+    env:
+      MSSQL_HOST: localhost
+      MSSQL_PORT: "1433"
+      MSSQL_USER: sa
+      MSSQL_PASSWORD: ${{ secrets.MSSQL_SA_PASSWORD }}
+      MSSQL_DATABASE: db_sistema_inventario
+      DATABASE_URL: mssql+aioodbc://inventario_app:${{ secrets.APP_DB_PASSWORD }}@localhost:1433/db_sistema_inventario?driver=ODBC+Driver+18+for+SQL+Server&Encrypt=yes&TrustServerCertificate=yes
+      ENV: development
+      ENVIRONMENT: development
+      SECRET_KEY: ${{ secrets.SECRET_KEY }}
+      DEV_SECRET: dev-secret-only-local
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Instalar ODBC Driver 18
+        run: |
+          curl -sSL https://packages.microsoft.com/keys/microsoft.asc \
+            | gpg --dearmor > /usr/share/keyrings/microsoft-prod.gpg
+          curl -sSL https://packages.microsoft.com/config/ubuntu/22.04/prod.list \
+            | tee /etc/apt/sources.list.d/mssql-release.list
+          sudo apt-get update
+          sudo ACCEPT_EULA=Y apt-get install -y msodbcsql18 unixodbc-dev
+
+      - name: Instalar dependencias
+        run: pip install -r requirements-dev.txt
+
+      - name: Crear base de datos
+        run: python scripts/init_db.py
+
+      - name: Verificar sintaxis
+        run: python -m compileall -q .
+
+      # El esquema base es propiedad de los scripts T-SQL; Alembic solo
+      # versiona cambios futuros, por lo que `alembic check` es informativo.
+      - name: Lint (informativo)
+        run: ruff check . --exit-zero
+
+      - name: Tipos (informativo)
+        run: mypy . || true
+
+      - name: Migraciones (informativo)
+        run: alembic check || true
+
+      - name: Pruebas con cobertura
+        run: python -m pytest -q --cov=. --cov-report=term-missing --cov-fail-under=40

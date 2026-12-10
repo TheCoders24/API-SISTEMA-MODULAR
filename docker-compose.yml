@@ -1,0 +1,56 @@
+services:
+  sqlserver:
+    image: mcr.microsoft.com/mssql/server:2022-latest
+    container_name: inventario_sqlserver
+    environment:
+      ACCEPT_EULA: "Y"
+      MSSQL_SA_PASSWORD: "${MSSQL_SA_PASSWORD:?required}"
+      MSSQL_PID: Developer
+      MSSQL_COLLATION: SQL_Latin1_General_CP1_CI_AS
+    ports:
+      - "1433:1433"
+    volumes:
+      - sqlserver_data:/var/opt/mssql
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c '</dev/tcp/127.0.0.1/1433'"]
+      interval: 10s
+      timeout: 5s
+      retries: 20
+      start_period: 20s
+
+  db-init:
+    build: .
+    container_name: inventario_db_init
+    depends_on:
+      sqlserver:
+        condition: service_healthy
+    environment:
+      MSSQL_HOST: sqlserver
+      MSSQL_PORT: "1433"
+      MSSQL_USER: sa
+      MSSQL_PASSWORD: "${MSSQL_SA_PASSWORD:?required}"
+      MSSQL_DATABASE: db_sistema_inventario
+    command: ["python", "scripts/init_db.py"]
+    restart: "no"
+
+  api:
+    build: .
+    container_name: inventario_api
+    depends_on:
+      db-init:
+        condition: service_completed_successfully
+    environment:
+      DATABASE_URL: "mssql+aioodbc://inventario_app:${APP_DB_PASSWORD:?required}@sqlserver:1433/db_sistema_inventario?driver=ODBC+Driver+18+for+SQL+Server&Encrypt=yes&TrustServerCertificate=yes"
+      ENV: development
+      ENVIRONMENT: development
+      SECRET_KEY: "${SECRET_KEY:?required}"
+      DEV_SECRET: dev-secret-only-local
+      CORS_ORIGINS: '["http://localhost:3000"]'
+      OBS_LOG_RETENTION_DAYS: "90"
+      OBS_WS_ENABLED: "true"
+      OBS_ALERTS_ENABLED: "true"
+    ports:
+      - "8000:8000"
+
+volumes:
+  sqlserver_data:

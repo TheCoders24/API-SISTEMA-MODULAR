@@ -14,7 +14,11 @@ if str(_ROOT_DIR) not in sys.path:
 
 __version__ = "1.0.0"
 __author__ = "Sistema Modular"
+<<<<<<< HEAD
 __description__ = "Módulo global de observabilidad con MongoDB"
+=======
+__description__ = "Módulo global de observabilidad con SQL Server"
+>>>>>>> 6fd4e844fc3bcdd902929f7c2c67f4154a1c6fa0
 
 # ============================================================================
 # EXPORTACIONES PRINCIPALES - TODO LO QUE EXPONE EL MÓDULO
@@ -50,6 +54,7 @@ def setup_default(config: ObservabilityConfig = None):
     Configuración rápida del módulo con valores por defecto.
     Útil para pruebas y desarrollo rápido.
     """
+<<<<<<< HEAD
     from .infrastructure.mongodb.connection import mongodb_connection
     from .infrastructure.mongodb.repository import MongoDBLogRepository
     
@@ -60,11 +65,27 @@ def setup_default(config: ObservabilityConfig = None):
     repository = MongoDBLogRepository()
     service = ObservabilityLogService(repository)
     
+=======
+    from .infrastructure.sqlserver.connection import sqlserver_connection
+    from .infrastructure.sqlserver.repository import SQLServerLogRepository
+
+    if config is None:
+        config = ObservabilityConfig()
+
+    sqlserver_connection.initialize(config)
+    repository = SQLServerLogRepository()
+    service = ObservabilityLogService(repository)
+
+>>>>>>> 6fd4e844fc3bcdd902929f7c2c67f4154a1c6fa0
     return {
         "config": config,
         "repository": repository,
         "service": service,
+<<<<<<< HEAD
         "connection": mongodb_connection
+=======
+        "connection": sqlserver_connection
+>>>>>>> 6fd4e844fc3bcdd902929f7c2c67f4154a1c6fa0
     }
 
 # ============================================================================

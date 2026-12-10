@@ -1,5 +1,14 @@
 # Analisis Completo del Proyecto: API-SISTEMA-MODULAR
 
+<<<<<<< HEAD
+=======
+> **Actualización:** el stack de persistencia cambió a **SQL Server** (una sola
+> base `db_sistema_inventario`). Se eliminaron MongoDB y PostgreSQL, incluidos
+> los módulos de observabilidad, API Keys, WebSocket y monitoreo. Los scripts
+> vigentes están en `database/sqlserver/`. El resto de este documento es
+> histórico y puede mencionar tecnologías ya retiradas.
+
+>>>>>>> 6fd4e844fc3bcdd902929f7c2c67f4154a1c6fa0
 ## Resumen Ejecutivo
 
 Este documento presenta un analisis exhaustivo del proyecto API-SISTEMA-MODULAR, una API REST desarrollada con FastAPI para gestionar un sistema de inventario modular. El analisis cubre arquitectura, patrones de diseno, calidad de codigo, seguridad, mejores practices y recomendaciones de mejora. El objetivo es proporcionar una base solida para el aprendizaje de conceptos avanzados de desarrollo de software y arquitectura de aplicaciones.

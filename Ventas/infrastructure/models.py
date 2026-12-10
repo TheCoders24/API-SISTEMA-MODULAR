@@ -1,3 +1,4 @@
+<<<<<<< HEAD
 from typing import List, Optional
 from sqlalchemy import Column, Integer, String, Float, DateTime, ForeignKey, Text, Boolean, DECIMAL
 from sqlalchemy.ext.declarative import declarative_base
@@ -10,15 +11,67 @@ Base = declarative_base()
 
 
 # model pydantic para respuesta de ventas
+=======
+"""Modelos de ventas.
+
+Los modelos ORM viven en ``database.models`` (una sola Base). Aquí se
+re-exportan por compatibilidad y se mantienen los esquemas Pydantic de
+respuesta del módulo.
+"""
+
+from datetime import datetime
+from typing import List, Optional
+
+from pydantic import BaseModel, ConfigDict
+
+from ...database.models import (
+    Auditoria,
+    Categoria,
+    Configuracion,
+    Devolucion,
+    DetalleDevolucion,
+    DetallePedidoProveedor,
+    DetalleVenta,
+    HistorialPrecio,
+    Metrica,
+    Movimiento,
+    PedidoProveedor,
+    Producto,
+    Proveedor,
+    RegistroActividad,
+    Rol,
+    Sesion,
+    Usuario,
+    UsuarioRol,
+    Venta,
+)
+
+__all__ = [
+    "Venta", "DetalleVenta", "Producto", "Usuario", "Categoria", "Proveedor",
+    "Movimiento", "Rol", "UsuarioRol", "PedidoProveedor",
+    "DetallePedidoProveedor", "Devolucion", "DetalleDevolucion",
+    "HistorialPrecio", "Sesion", "Auditoria", "Configuracion", "Metrica",
+    "RegistroActividad",
+]
+
+
+>>>>>>> 6fd4e844fc3bcdd902929f7c2c67f4154a1c6fa0
 class DetalleVentaResponse(BaseModel):
     id: int
     producto_id: int
     cantidad: int
     precio: float
+<<<<<<< HEAD
     producto_nombre: str  # Necesitarás agregar esto en tu query
     
     class Config:
         from_attributes = True
+=======
+    producto_nombre: str
+
+    model_config = ConfigDict(from_attributes=True)
+
+>>>>>>> 6fd4e844fc3bcdd902929f7c2c67f4154a1c6fa0
 
 class VentaResponse(BaseModel):
     id: int
@@ -26,6 +79,7 @@ class VentaResponse(BaseModel):
     total: float
     usuario_id: Optional[int] = None
     detalles: List[DetalleVentaResponse]
+<<<<<<< HEAD
     
     class Config:
         from_attributes = True
@@ -261,3 +315,7 @@ class RegistroActividad(Base):
     ip = Column(String(45), nullable=False)
     fecha = Column(DateTime, server_default=func.now())
     accion = Column(String(50), nullable=False)
+=======
+
+    model_config = ConfigDict(from_attributes=True)
+>>>>>>> 6fd4e844fc3bcdd902929f7c2c67f4154a1c6fa0

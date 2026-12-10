@@ -1,3 +1,4 @@
+<<<<<<< HEAD
 # infrastructure/auth/websocket_auth.py
 from fastapi import WebSocket, WebSocketDisconnect, status
 from typing import Optional, Tuple
@@ -41,3 +42,10 @@ class WebSocketAuthenticator:
             return False, None
 
 websocket_auth = WebSocketAuthenticator()
+=======
+"""Alias de compatibilidad: la implementación vive en ``infrastructure.security``."""
+
+from ..security.websocket_auth import WebSocketAuthenticator, websocket_auth
+
+__all__ = ["WebSocketAuthenticator", "websocket_auth"]
+>>>>>>> 6fd4e844fc3bcdd902929f7c2c67f4154a1c6fa0
