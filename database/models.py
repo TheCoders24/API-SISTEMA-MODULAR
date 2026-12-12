@@ -95,6 +95,7 @@ class Producto(Base):
     descripcion = Column(Text)
     precio = Column(Numeric(10, 2), nullable=False)
     stock = Column(Integer, nullable=False)
+    stock_minimo = Column(Integer, nullable=False, default=10, server_default="10")
     categoria_id = Column(Integer, ForeignKey("categorias.id", ondelete="SET NULL"))
     proveedor_id = Column(Integer, ForeignKey("proveedores.id", ondelete="SET NULL"))
     activo = Column(Boolean, default=True, server_default="1")

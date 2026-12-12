@@ -28,6 +28,10 @@ class NotificationService:
     def __init__(self, websocket_manager: WebSocketManager):
         self.ws_manager = websocket_manager
 
+    async def broadcast(self, message: Dict[str, Any], channel: str = "broadcast") -> int:
+        """Encola y publica un broadcast al canal indicado."""
+        return await self.ws_manager.broadcast(channel, message)
+
     async def send_to_user(self, user_id: str, message: Dict[str, Any]) -> None:
         """Persiste el mensaje en SQL Server y lo envía al canal del usuario."""
         message_id = f"msg_{utc_now().timestamp()}_{user_id}"

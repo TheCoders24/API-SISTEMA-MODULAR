@@ -19,11 +19,12 @@ DATABASE_URL = settings.database_url
 # Motor optimizado para alta concurrencia
 engine = create_async_engine(
     DATABASE_URL,
-    pool_size=20,           # Conexiones simultáneas
-    max_overflow=10,        # Margen de seguridad
+    pool_size=max(1, settings.DB_POOL_MAX),
+    max_overflow=max(0, settings.DB_POOL_MAX - settings.DB_POOL_MIN),
     pool_pre_ping=True,     # Evita "conexiones fantasma"
     pool_recycle=1800,      # Recicla conexiones cada 30 min
-    echo=False              # Cambia a True solo para debuggear SQL
+    echo=False,             # Cambia a True solo para debuggear SQL
+    pool_timeout=30,
 )
 
 # Fábrica de sesiones

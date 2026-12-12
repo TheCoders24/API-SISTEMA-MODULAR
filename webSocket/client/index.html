@@ -1,0 +1,430 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>API-SISTEMA-MODULAR - WebSocket en Tiempo Real</title>
+  <style>
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
+
+    body {
+      font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+      background: #f8fafc;
+      color: #1e293b;
+    }
+
+    .container {
+      max-width: 1400px;
+      margin: 0 auto;
+      padding: 20px;
+    }
+
+    header {
+      background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+      color: white;
+      padding: 20px;
+      border-radius: 8px 8px 0 0;
+      margin-bottom: 20px;
+    }
+
+    header h1 {
+      margin: 0;
+      font-size: 1.5rem;
+    }
+
+    header .subtitle {
+      font-size: 0.9rem;
+      opacity: 0.9;
+      margin-top: 5px;
+    }
+
+    .status-bar {
+      display: flex;
+      gap: 20px;
+      padding: 15px 20px;
+      background: white;
+      border-radius: 0 0 8px 8px;
+      box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+      margin-bottom: 20px;
+    }
+
+    .stat-card {
+      flex: 1;
+      background: #f8fafc;
+      padding: 15px;
+      border-radius: 8px;
+      border-left: 4px solid #667eea;
+    }
+
+    .stat-card h3 {
+      font-size: 0.9rem;
+      color: #64748b;
+      margin-bottom: 5px;
+    }
+
+    .stat-card h2 {
+      font-size: 1.8rem;
+      color: #1e293b;
+    }
+
+    .status-indicator {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .status-dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+    }
+
+    .status-dot.connected {
+      background: #22c55e;
+      box-shadow: 0 0 10px rgba(34, 197, 94, 0.5);
+    }
+
+    .status-dot.disconnected {
+      background: #ef4444;
+      box-shadow: 0 0 10px rgba(239, 68, 68, 0.5);
+    }
+
+    .status-dot.connecting {
+      background: #f59e0b;
+      box-shadow: 0 0 10px rgba(245, 158, 11, 0.5);
+    }
+
+    .dashboard-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+      gap: 20px;
+    }
+
+    .card {
+      background: white;
+      border-radius: 8px;
+      padding: 20px;
+      box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+      margin-bottom: 20px;
+    }
+
+    .card h3 {
+      font-size: 1rem;
+      margin-bottom: 15px;
+      color: #475569;
+      border-bottom: 2px solid #f1f5f9;
+      padding-bottom: 10px;
+    }
+
+    .message-item {
+      padding: 10px;
+      border-bottom: 1px solid #f1f5f9;
+      font-size: 0.9rem;
+    }
+
+    .message-item:last-child {
+      border-bottom: none;
+    }
+
+    .message-type {
+      font-weight: bold;
+      color: #667eea;
+      text-transform: uppercase;
+      font-size: 0.8rem;
+    }
+
+    .message-content {
+      margin-top: 5px;
+    }
+
+    .message-time {
+      font-size: 0.75rem;
+      color: #94a3b8;
+      margin-top: 5px;
+    }
+
+    .btn {
+      padding: 10px 20px;
+      background: #667eea;
+      color: white;
+      border: none;
+      border-radius: 6px;
+      cursor: pointer;
+      font-size: 0.9rem;
+      transition: background 0.3s;
+    }
+
+    .btn:hover {
+      background: #5a67d8;
+    }
+
+    .btn:disabled {
+      background: #cbd5e1;
+      cursor: not-allowed;
+    }
+
+    .input-group {
+      display: flex;
+      gap: 10px;
+      margin-bottom: 15px;
+    }
+
+    .input-group input {
+      flex: 1;
+      padding: 10px;
+      border: 1px solid #e2e8f0;
+      border-radius: 6px;
+      font-size: 0.9rem;
+    }
+
+    .connection-status {
+      margin-bottom: 20px;
+      padding: 15px;
+      background: #f8fafc;
+      border-radius: 8px;
+      border-left: 4px solid #22c55e;
+    }
+
+    .connection-status.disconnected {
+      border-left-color: #ef4444;
+      background: #fef2f2;
+    }
+
+    .channel-badge {
+      display: inline-block;
+      padding: 4px 8px;
+      background: #e2e8f0;
+      border-radius: 4px;
+      font-size: 0.75rem;
+      font-weight: bold;
+      color: #475569;
+      margin-right: 5px;
+    }
+
+    .channel-badge.active {
+      background: #d1fae5;
+      color: #065f46;
+    }
+
+    .loading {
+      text-align: center;
+      padding: 20px;
+      color: #64748b;
+    }
+
+    .empty {
+      text-align: center;
+      padding: 40px;
+      color: #94a3b8;
+    }
+
+    @media (max-width: 768px) {
+      .dashboard-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>📊 API-SISTEMA-MODULAR</h1>
+    <div class="subtitle">WebSocket en Tiempo Real - Dashboard de Inventario</div>
+  </header>
+
+  <div class="status-bar">
+    <div class="status-card">
+      <h3>Estado WebSocket</h3>
+      <h2 id="ws-status"><span class="status-dot disconnected"></span> Desconectado</h2>
+    </div>
+    <div class="status-card">
+      <h3>Mensajes Recibidos</h3>
+      <h2 id="msg-count">0</h2>
+    </div>
+    <div class="status-card">
+      <h3>Canal</h3>
+      <h2 id="ws-channel">--</h2>
+    </div>
+    <div class="status-card">
+      <h3>Último Mensaje</h3>
+      <h2 id="last-msg" style="font-size: 1rem;">--</h2>
+    </div>
+  </div>
+
+  <div class="dashboard-grid">
+    <div class="card">
+      <h3>📬 Mensajes Recientes</h3>
+      <div id="messages-list" class="message-list">
+        <div class="empty">Conecta al WebSocket para ver mensajes</div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h3>🔔 Alertas del Sistema</h3>
+      <div id="alerts-list" class="message-list">
+        <div class="empty">Esperando alertas...</div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h3>📊 Estadísticas</h3>
+      <div id="stats-list" class="message-list">
+        <div class="empty">Conecta para ver estadísticas</div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h3>??? Seguridad</h3>
+      <div style="display:flex;gap:8px;margin-bottom:12px;flex-wrap:wrap;">
+        <a class="btn" href="/seguridad/panel" target="_blank" style="text-decoration:none;display:inline-block">Abrir panel</a>
+        <button class="btn" onclick="loadSecurity()">Actualizar</button>
+      </div>
+      <div id="security-summary"><div class="empty">Pulsa Actualizar (requiere token admin)</div></div>
+    </div>
+  </div>
+
+  <script src="websocket-client.js"></script>
+  <script>
+    // Configuración
+    const WS_URL = 'ws://localhost:8000/connect/usuario1/dashboard';
+    const WS_TOKEN = 'TU_TOKEN_JWT_AQUÍ'; // Reemplaza con tu token JWT
+
+    const ws = new InventarioWebSocket(WS_URL, WS_TOKEN, {
+      reconnectInterval: 3000,
+      maxReconnectAttempts: 10,
+      heartbeatInterval: 30000,
+    });
+
+    // Elementos del DOM
+    const statusText = document.getElementById('ws-status');
+    const statusDot = document.querySelector('.status-dot');
+    const msgCount = document.getElementById('msg-count');
+    const channelDisplay = document.getElementById('ws-channel');
+    const lastMsg = document.getElementById('last-msg');
+    const messagesList = document.getElementById('messages-list');
+    const alertsList = document.getElementById('alerts-list');
+
+    let messageCount = 0;
+
+    // Eventos del WebSocket
+    ws.on('connect', (data) => {
+      statusText.textContent = 'Conectado';
+      statusDot.className = 'status-dot connected';
+      channelDisplay.textContent = data.channel;
+      console.log('Conectado al WebSocket:', data);
+    });
+
+    ws.on('disconnect', (data) => {
+      statusText.textContent = 'Desconectado';
+      statusDot.className = 'status-dot disconnected';
+      console.log('Desconectado:', data);
+    });
+
+    ws.on('connection_established', (data) => {
+      console.log('Conexión establecida:', data);
+    });
+
+    ws.on('nueva_venta', (data) => {
+      addMessage('venta', 'Nueva Venta', `Venta #${data.venta_id} - $${data.total}`, data);
+      addAlert('venta', 'Nueva Venta', `Se realizó una venta por $${data.total}`);
+    });
+
+    ws.on('stock_bajo', (data) => {
+      addMessage('alerta', 'Stock Bajo', `${data.nombre} - Stock: ${data.stock} (mínimo: ${data.stock_minimo})`, data);
+      addAlert('stock_bajo', 'Stock Bajo', `${data.nombre} - Quedan ${data.stock} unidades`, 'warning');
+    });
+
+    ws.on('auditoria', (data) => {
+      addMessage('auditoría', 'Auditoría', `${data.tabla_afectada} - ${data.accion}`, data);
+      addAlert('auditoría', 'Auditoría', `${data.tabla_afectada} - ${data.accion}`, 'info');
+    });
+
+    ws.on('message', (data) => {
+      console.log('Mensaje recibido:', data);
+    });
+
+    ws.on('error', (err) => {
+      console.error('Error de WebSocket:', err);
+      statusText.textContent = 'Error';
+      statusDot.className = 'status-dot disconnected';
+    });
+
+    ws.on('close', (data) => {
+      statusText.textContent = 'Desconectado';
+      statusDot.className = 'status-dot disconnected';
+      console.log('Desconectado:', data);
+    });
+
+    // Conectar al cargar la página
+    ws.connect();
+
+    // Funciones de utilidad
+    function addMessage(type, title, content, data) {
+      messageCount++;
+      msgCount.textContent = messageCount;
+      lastMsg.textContent = content;
+
+      const div = document.createElement('div');
+      div.className = 'message-item';
+      div.innerHTML = `
+        <div class="message-type">${type}</div>
+        <div class="message-content">${content}</div>
+        <div class="message-time">${new Date().toLocaleTimeString()}</div>
+      `;
+
+      messagesList.insertBefore(div, messagesList.firstChild);
+      if (messagesList.children.length > 20) {
+        messagesList.removeChild(messagesList.lastChild);
+      }
+    }
+
+    function addAlert(type, title, content, severity = 'info') {
+      const div = document.createElement('div');
+      div.className = 'message-item';
+      div.style.borderLeft = `3px solid ${severity === 'warning' ? '#f59e0b' : severity === 'info' ? '#3b82f6' : '#10b981'}`;
+      div.innerHTML = `
+        <div class="message-type">${title}</div>
+        <div class="message-content">${content}</div>
+        <div class="message-time">${new Date().toLocaleTimeString()}</div>
+      `;
+
+      alertsList.insertBefore(div, alertsList.firstChild);
+      if (alertsList.children.length > 10) {
+        alertsList.removeChild(alertsList.lastChild);
+      }
+    }
+
+    // Ejemplo de envío de mensaje después de 5 segundos
+    setTimeout(() => {
+      ws.send({
+        type: 'broadcast',
+        message: 'Hola desde el cliente de prueba',
+        timestamp: new Date().toISOString(),
+      });
+      console.log('Mensaje de prueba enviado');
+    }, 5000);
+
+    // Conectar automáticamente al cargar
+    ws.connect();
+
+    async function loadSecurity() {
+      const el = document.getElementById('security-summary');
+      el.innerHTML = '<div class="loading">Cargando...</div>';
+      try {
+        const headers = { 'Authorization': 'Bearer ' + (WS_TOKEN || '') };
+        const [b, a] = await Promise.all([
+          fetch('/seguridad/blocked-ips', { headers }).then(r => r.json()),
+          fetch('/seguridad/bad-attempts', { headers }).then(r => r.json())
+        ]);
+        el.innerHTML = '<div class="message-item"><div class="message-type">IPs bloqueadas</div><div class="message-content">' + ((b.items||[]).length) + '</div></div>'
+          + '<div class="message-item"><div class="message-type">Intentos registrados</div><div class="message-content">' + ((a.items||[]).length) + '</div></div>';
+      } catch (e) {
+        el.innerHTML = '<div class="empty">Error: ' + (e.message || e) + '</div>';
+      }
+    }
+  </script>
+</body>
+</html>

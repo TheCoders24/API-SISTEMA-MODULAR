@@ -10,10 +10,11 @@ cual (debe estar correctamente codificada). En caso contrario se arma desde
 las variables atómicas DB_HOST / DB_PORT / DB_NAME / DB_USER / DB_PASSWORD.
 """
 
+from typing import List, Optional
+
 from pydantic import field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from sqlalchemy.engine import URL
-from typing import List, Optional
 
 
 class Settings(BaseSettings):
@@ -24,6 +25,13 @@ class Settings(BaseSettings):
     VERSION: str = "1.0.0"
     ENVIRONMENT: str = "production"
     DEBUG: bool = False
+
+    # ----------------------------------------------------------- Servidor ASGI
+    # Puerto/host con los que se espera ejecutar la app. Se usan para el
+    # fail-fast de puerto (evita arrancar BD/workers si el bind va a fallar).
+    APP_HOST: str = "0.0.0.0"
+    APP_PORT: int = 8000
+    PORT_PREFLIGHT_ENABLED: bool = True
 
     # -------------------------------------------------------------- Security
     SECRET_KEY: str
@@ -62,6 +70,34 @@ class Settings(BaseSettings):
 
     # --------------------------------------------------------- Rate limiting
     RATE_LIMIT_PER_MINUTE: int = 60
+    RATE_LIMIT_BACKEND: str = "memory"  # "memory" | "sql"
+    TENANTS_ENABLED: bool = False
+    TENANTS: List[str] = ["default"]
+
+    # ------------------------------------------------------ Seguridad/anti-abuso
+    # Reglas definibles por entorno (no hardcodeadas). En desarrollo puedes relajarlas.
+    SECURITY_BLOCK_ENABLED: bool = True
+    SECURITY_MAX_ATTEMPTS: int = 10
+    SECURITY_WINDOW_MINUTES: int = 30
+    SECURITY_BLOCK_DURATION_MINUTES: int = 60
+    SECURITY_EXCLUDED_PATHS: List[str] = ["/auth/", "/api-keys/", "/ws/", "/metrics", "/health"]
+
+    # ------------------------------------------------------------------- Cache
+    CACHE_ENABLED: bool = False
+    CACHE_BACKEND: str = "sql"  # sql (SQL Server, multi-instancia)
+    CACHE_DEFAULT_TTL: int = 60
+    CACHE_METRICS_TTL: int = 30
+    CACHE_DASHBOARD_TTL: int = 60
+    CACHE_BYPASS_TOKEN: Optional[str] = None
+
+    # --------------------------------------------------------- Event-driven/worker
+    EVENT_WORKER_ENABLED: bool = True
+    EVENT_WORKER_INTERVAL: float = 1.0
+    EVENT_WORKER_BATCH_SIZE: int = 100
+    EVENT_WORKER_LEASE_SECONDS: int = 30
+    EVENT_WORKER_MAX_RETRIES: int = 5
+    DISPATCHER_POLLING_ENABLED: bool = False  # False: worker event-driven; True: polling legacy
+    DISPATCHER_POLLING_INTERVAL: float = 5.0
 
     # ------------------------------------------------------------- Lifespan
     # TAREA 2: reintentos con backoff exponencial + jitter.

@@ -1,107 +1,122 @@
-from fastapi import APIRouter, Depends, HTTPException, WebSocket, WebSocketDisconnect, Query, BackgroundTasks
+"""Endpoints WebSocket para tiempo real.
+
+Incluye:
+- Conexión WebSocket autenticada con token por subprotocolo o query param.
+- Canales de notificaciones en tiempo real.
+- Estadísticas de conexión.
+- Envío de mensajes a usuarios específicos.
+"""
+
 from typing import Dict, Any, List, Optional
-from datetime import datetime, timedelta, timezone
-import uuid
-import json
+
+from fastapi import (
+    APIRouter,
+    Depends,
+    HTTPException,
+    WebSocket,
+    WebSocketDisconnect,
+    Query,
+    BackgroundTasks,
+)
+from starlette.websockets import WebSocketState
+
 import asyncio
+import json
 import logging
+import platform
+import time
+import uuid
+from datetime import datetime, timezone
+
 from ....Roles_system.roles_system import require_roles
 from ...infrastructure.websocket.manager import ws_manager
 from ...infrastructure.security.websocket_auth import websocket_auth
 from ...application.notification_service import NotificationService, get_notification_service
 
-logger = logging.getLogger(__name__)
-
-from ...presentation.websocket.schemas import (
-    BroadcastRequest, 
-    UserRole, 
+from .schemas import (
+    BroadcastRequest,
+    UserRole,
     NotificationSchema,
-    SystemHealthStatus
+    SystemHealthStatus,
 )
-from ...presentation.websocket.error_messages import ErrorMessageManager, ErrorType
-from fastapi.responses import StreamingResponse
-import psutil
-import time
+from .error_messages import ErrorMessageManager, ErrorType
+from fastapi.responses import StreamingResponse, JSONResponse
 
-
-def utc_now() -> datetime:
-    return datetime.now(timezone.utc).replace(tzinfo=None)
-
+logger = logging.getLogger(__name__)
 
 websocket_router = APIRouter()
 websocket = websocket_router
 # Router principal expuesto para que main.py pueda montarlo con include_router.
 router = websocket_router
 
-# ========== ENDPOINTS EXISTENTES (MANTENER Y CORREGIR) ==========
 
-@websocket_router.post("/websocket/admin/broadcast")
-async def admin_broadcast(
-    broadcast_data: BroadcastRequest,
-    notification_service: NotificationService = Depends(get_notification_service),
-    admin: dict = Depends(require_roles("admin")),
-):
-    """Broadcast avanzado para administradores"""
+_WS_PROCESS_START = time.monotonic()
+_WS_PEAK_CONNECTIONS = 0
+_WS_TABLES_READY = False
+
+
+async def _ensure_ws_tables():
+    """Crea tablas WS en dev si no existen (best-effort)."""
+    global _WS_TABLES_READY
+    if _WS_TABLES_READY:
+        return
     try:
-        sent_count = 0
-        broadcast_message = {
-            "type": "admin_broadcast",
-            "data": broadcast_data.message,
-            "timestamp": utc_now().isoformat(),
-            "broadcast_id": str(uuid.uuid4())
-        }
-        
-        # Broadcast a canales específicos (manejar None y array vacío)
-        target_channels = broadcast_data.target_channels or []
-        if target_channels:
-            for channel in target_channels:
-                if channel in ws_manager.active_connections:
-                    await ws_manager.broadcast(channel, broadcast_message)
-                    sent_count += len(ws_manager.active_connections[channel])
-        else:
-            # Si no hay canales específicos, broadcast a todos
-            for channel in ws_manager.active_connections.keys():
-                await ws_manager.broadcast(channel, broadcast_message)
-                sent_count += len(ws_manager.active_connections[channel])
-        
-        # Broadcast basado en roles
-        if broadcast_data.target_roles:
-            admin_channels = [chan for chan in ws_manager.active_connections.keys() if chan.startswith("admin_")]
-            for channel in admin_channels:
-                await ws_manager.broadcast(channel, broadcast_message)
-                sent_count += len(ws_manager.active_connections[channel])
-        
-        return {
-            "status": "success",
-            "message": f"Broadcast enviado a {sent_count} clientes",
-            "broadcast_id": broadcast_message["broadcast_id"],
-            "recipient_count": sent_count,
-            "timestamp": utc_now().isoformat()
-        }
-        
-    except Exception as e:
-        error_msg = ErrorMessageManager.get_error_message(
-            ErrorType.INTERNAL_ERROR,
-            str(e)
-        )
-        raise HTTPException(status_code=500, detail=error_msg)
+        from ...infrastructure.database.sqlserver_manager import sqlserver_manager
+        async with sqlserver_manager.get_connection() as conn:
+            await conn.execute("""
+                IF OBJECT_ID('dbo.ws_events', 'U') IS NULL
+                BEGIN
+                    CREATE TABLE dbo.ws_events (
+                        id BIGINT IDENTITY(1,1) PRIMARY KEY,
+                        event_id NVARCHAR(100) NULL,
+                        channel NVARCHAR(100) NULL,
+                        event_type NVARCHAR(100) NULL,
+                        payload NVARCHAR(MAX) NULL,
+                        sent_count INT NULL,
+                        created_at DATETIME2 NOT NULL DEFAULT SYSDATETIME()
+                    )
+                END
+            """)
+            await conn.execute("""
+                IF OBJECT_ID('dbo.ws_scheduled_messages', 'U') IS NULL
+                BEGIN
+                    CREATE TABLE dbo.ws_scheduled_messages (
+                        id BIGINT IDENTITY(1,1) PRIMARY KEY,
+                        channel NVARCHAR(100) NOT NULL,
+                        payload NVARCHAR(MAX) NOT NULL,
+                        schedule_time DATETIME2 NOT NULL,
+                        status NVARCHAR(30) NOT NULL DEFAULT 'pending',
+                        created_at DATETIME2 NOT NULL DEFAULT SYSDATETIME(),
+                        delivered_at DATETIME2 NULL
+                    )
+                END
+            """)
+            await conn.execute("""
+                IF OBJECT_ID('dbo.ws_alert_rules', 'U') IS NULL
+                BEGIN
+                    CREATE TABLE dbo.ws_alert_rules (
+                        id BIGINT IDENTITY(1,1) PRIMARY KEY,
+                        name NVARCHAR(200) NOT NULL,
+                        rule_type NVARCHAR(100) NOT NULL,
+                        threshold INT NULL,
+                        channel NVARCHAR(100) NOT NULL DEFAULT 'alertas',
+                        enabled BIT NOT NULL DEFAULT 1,
+                        config NVARCHAR(MAX) NULL,
+                        created_at DATETIME2 NOT NULL DEFAULT SYSDATETIME()
+                    )
+                END
+            """)
+        _WS_TABLES_READY = True
+    except Exception:
+        logger.exception("No se pudieron asegurar tablas WS (best-effort)")
 
-@websocket_router.get("/websocket/health/extended")
-async def extended_health_check():
-    """Health check extendido del sistema WebSocket"""
-    total_connections = sum(len(conns) for conns in ws_manager.active_connections.values())
-    
-    health_status = SystemHealthStatus(
-        status="healthy",
-        total_connections=total_connections,
-        active_channels=len(ws_manager.active_connections),
-        uptime_hours=24,
-        message_throughput=0,
-        connection_success_rate=95,
-        timestamp=utc_now()
-    )
-    
-    return health_status.model_dump()
+
+
+def utc_now() -> datetime:
+    return datetime.now(timezone.utc).replace(tzinfo=None)
+
+
+# ========== ENDPOINTS WEBSOCKET ==========
 
 @websocket_router.websocket("/connect/{user_id}/{channel}")
 async def websocket_endpoint(
@@ -110,100 +125,223 @@ async def websocket_endpoint(
     channel: str,
     token: Optional[str] = Query(None),
 ):
-    """Endpoint principal: exige JWT válido en el query param ``token``."""
+    """Endpoint WebSocket principal.
+
+    Requiere autenticación JWT vía:
+    - Query parameter ``?token=...`` (legacy, menos seguro)
+    - Subprotocolo ``Sec-WebSocket-Protocol: bearer.<token>`` (recomendado)
+
+    Canales válidos:
+    - ``dashboard``: Dashboard general con métricas y alertas.
+    - ``ventas``: Notificaciones de nuevas ventas.
+    - ``inventario``: Alertas de stock bajo y movimientos.
+    * ``admin_*``: Canales reservados a administradores.
+    - Cualquier otro canal personalizado.
+    """
     await websocket.accept()
 
-    authenticated, payload = await websocket_auth.authenticate_websocket(websocket, token)
+    # Autenticar el WebSocket
+    authenticated, payload = await websocket_auth.authenticate_websocket(
+        websocket, token
+    )
     if not authenticated:
         return
 
-    # El usuario de la URL debe corresponder al token y los canales admin
-    # están reservados al rol administrador.
+    # El usuario de la URL debe corresponder al token
     sub = str((payload or {}).get("sub", ""))
     if user_id != sub and "admin" not in (payload or {}).get("roles", []):
         await websocket.close(code=4403, reason="user_id no coincide con el token")
         return
+
+    # Los canales admin_ están reservados a administradores
     if channel.startswith("admin_") and "admin" not in (payload or {}).get("roles", []):
         await websocket.close(code=4403, reason="Canal reservado a administradores")
         return
 
-    metadata = {"user_id": user_id, **(payload or {})}
+    metadata = {
+        "user_id": user_id,
+        "channel": channel,
+        **payload,
+    }
 
     try:
-        await ws_manager.connect(websocket, channel, metadata)
+        conn = await ws_manager.connect(websocket, channel, metadata)
+        if conn is None:
+            return
 
+        # Mensaje de bienvenida
         welcome_message = {
             "type": "connection_established",
             "message": f"Conectado al canal {channel}",
             "user_id": user_id,
+            "channel": channel,
             "timestamp": utc_now().isoformat(),
         }
         await websocket.send_json(welcome_message)
 
+        # Bucle de mensajes
         while True:
             try:
                 data = await websocket.receive_json()
 
                 if data.get("type") == "ping":
-                    await websocket.send_json({
-                        "type": "pong",
-                        "timestamp": utc_now().isoformat(),
-                    })
+                    ws_manager.touch(websocket)
+                    await websocket.send_json(
+                        {
+                            "type": "pong",
+                            "timestamp": utc_now().isoformat(),
+                        }
+                    )
                 elif data.get("type") == "broadcast":
                     if channel.startswith("admin_"):
                         await ws_manager.broadcast(channel, data)
+                    else:
+                        await websocket.send_json(
+                            {
+                                "type": "error",
+                                "message": "No tienes permiso para broadcast en este canal",
+                                "timestamp": utc_now().isoformat(),
+                            }
+                        )
+                elif data.get("type") == "subscribe":
+                    # Suscribirse a un canal adicional
+                    target_channel = data.get("channel")
+                    if target_channel:
+                        await ws_manager.subscribe(websocket, target_channel)
+                        await websocket.send_json(
+                            {
+                                "type": "subscribed",
+                                "channel": target_channel,
+                                "timestamp": utc_now().isoformat(),
+                            }
+                        )
+                elif data.get("type") == "unsubscribe":
+                    target_channel = data.get("channel")
+                    if target_channel:
+                        await ws_manager.unsubscribe(websocket, target_channel)
+                        await websocket.send_json(
+                            {
+                                "type": "unsubscribed",
+                                "channel": target_channel,
+                                "timestamp": utc_now().isoformat(),
+                            }
+                        )
+                else:
+                    # Eco del mensaje para confirmar recepción
+                    await websocket.send_json(
+                        {
+                            "type": "echo",
+                            "original": data,
+                            "timestamp": utc_now().isoformat(),
+                        }
+                    )
 
             except WebSocketDisconnect:
                 break
             except Exception as e:
-                error_msg = ErrorMessageManager.get_error_message(
-                    ErrorType.INTERNAL_ERROR, str(e)
-                )
-                await websocket.send_json({
-                    "type": "error",
-                    "message": error_msg,
-                    "timestamp": utc_now().isoformat(),
-                })
+                logger.exception("Error procesando mensaje WebSocket")
+                try:
+                    await websocket.send_json(
+                        {
+                            "type": "error",
+                            "message": "Error interno",
+                            "timestamp": utc_now().isoformat(),
+                        }
+                    )
+                except Exception:
+                    pass
 
     except WebSocketDisconnect:
         pass
     except Exception as e:
-        logger.exception("Error en la conexión WebSocket")
-        error_msg = ErrorMessageManager.get_error_message(ErrorType.INTERNAL_ERROR, str(e))
+        logger.exception("Error en conexión WebSocket")
         try:
-            await websocket.send_json({
-                "type": "error",
-                "message": error_msg,
-                "timestamp": utc_now().isoformat(),
-            })
+            await websocket.send_json(
+                {
+                    "type": "error",
+                    "message": "Error interno",
+                    "timestamp": utc_now().isoformat(),
+                }
+            )
         except Exception as send_error:
             logger.debug("No se pudo enviar el error al cliente: %s", send_error)
     finally:
         await ws_manager.disconnect(websocket, channel)
 
+
+# ========== ENDPOINTS HTTP DE WEBSOCKET ==========
+
 @websocket_router.get("/websocket/stats")
 async def get_connection_stats():
-    """Obtener estadísticas de conexiones WebSocket"""
+    """Obtener estadísticas de conexiones WebSocket."""
     try:
-        total_connections = sum(len(conns) for conns in ws_manager.active_connections.values())
-        channels = list(ws_manager.active_connections.keys())
-        
+        stats = ws_manager.get_connection_stats()
         return {
-            "total_connections": total_connections,
-            "active_channels": len(channels),
-            "channels": channels,
-            "connections_per_channel": {
-                channel: len(connections) 
-                for channel, connections in ws_manager.active_connections.items()
-            },
-            "timestamp": utc_now().isoformat()
+            "status": "success",
+            "data": stats,
+            "timestamp": utc_now().isoformat(),
         }
     except Exception as e:
+        logger.exception("Error obteniendo estadísticas WebSocket")
         error_msg = ErrorMessageManager.get_error_message(
-            ErrorType.INTERNAL_ERROR,
-            str(e)
+            ErrorType.INTERNAL_ERROR, "Error interno"
         )
         raise HTTPException(status_code=500, detail=error_msg)
+
+
+@websocket_router.post("/websocket/admin/broadcast")
+async def admin_broadcast(
+    broadcast_data: BroadcastRequest,
+    notification_service: NotificationService = Depends(get_notification_service),
+    admin: dict = Depends(require_roles("admin")),
+):
+    """Envía un mensaje broadcast a todos los usuarios conectados."""
+    try:
+        sent_count = 0
+        broadcast_message = {
+            "type": "admin_broadcast",
+            "data": broadcast_data.message,
+            "timestamp": utc_now().isoformat(),
+            "broadcast_id": str(uuid.uuid4()),
+        }
+
+        # Broadcast a canales específicos
+        target_channels = broadcast_data.target_channels or []
+        if target_channels:
+            for channel in target_channels:
+                sent = await ws_manager.broadcast(channel, broadcast_message)
+                sent_count += sent
+        else:
+            # Broadcast a todos los canales
+            for channel in list(ws_manager.active_connections.keys()):
+                sent = await ws_manager.broadcast(channel, broadcast_message)
+                sent_count += sent
+
+        # También notificar por notificaciones del sistema si hay servicio
+        try:
+            await notification_service.broadcast(
+                broadcast_data.message, channel="admin_broadcast"
+            )
+        except Exception:
+            pass
+
+        return {
+            "status": "success",
+            "message": f"Broadcast enviado a {sent_count} conexiones",
+            "broadcast_id": broadcast_message["broadcast_id"],
+            "recipient_count": sent_count,
+            "timestamp": utc_now().isoformat(),
+        }
+
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.exception("Error en broadcast WebSocket")
+        error_msg = ErrorMessageManager.get_error_message(
+            ErrorType.INTERNAL_ERROR, "Error interno"
+        )
+        raise HTTPException(status_code=500, detail=error_msg)
+
 
 @websocket_router.post("/websocket/send-to-user/{user_id}")
 async def send_to_user(
@@ -212,464 +350,521 @@ async def send_to_user(
     notification_service: NotificationService = Depends(get_notification_service),
     admin: dict = Depends(require_roles("admin")),
 ):
-    """Enviar mensaje a un usuario específico"""
+    """Enviar un mensaje a un usuario específico en todos sus canales."""
     try:
-        success = False
-        for connection, meta in list(ws_manager.connection_metadata.items()):
-            if meta.get("user_id") == user_id:
-                try:
-                    await connection.send_json(message)
-                    success = True
-                    break
-                except Exception as e:
-                    logger.debug("No se pudo enviar a usuario %s: %s", user_id, e)
-        
-        if success:
-            return {
-                "status": "success",
-                "message": f"Mensaje enviado al usuario {user_id}",
-                "timestamp": utc_now().isoformat()
-            }
-        else:
-            error_msg = ErrorMessageManager.get_error_message(
-                ErrorType.USER_NOT_FOUND,
-                f"Usuario {user_id} no encontrado o desconectado"
-            )
-            raise HTTPException(status_code=404, detail=error_msg)
-            
+        sent = await ws_manager.send_to_user(user_id, message)
+        return {
+            "status": "success",
+            "message": f"Mensaje enviado a {sent} conexión(es)",
+            "user_id": user_id,
+            "timestamp": utc_now().isoformat(),
+        }
     except HTTPException:
         raise
     except Exception as e:
+        logger.exception("Error enviando mensaje a usuario")
         error_msg = ErrorMessageManager.get_error_message(
             ErrorType.INTERNAL_ERROR,
-            str(e)
+            "Error interno",
         )
         raise HTTPException(status_code=500, detail=error_msg)
+
 
 @websocket_router.delete("/websocket/disconnect-user/{user_id}")
 async def disconnect_user(
     user_id: str,
-    background_tasks: BackgroundTasks,
-    admin: dict = Depends(require_roles("admin")),
+    current_user: dict = Depends(require_roles("admin")),
+    db=None,
 ):
-    """Desconectar a un usuario específico"""
-    try:
-        disconnected = False
+    """Desconectar a un usuario específico de todos sus canales WebSocket."""
+    disconnected = False
 
-        for connection, meta in list(ws_manager.connection_metadata.items()):
-            if meta.get("user_id") == user_id:
-                try:
-                    await connection.close(code=1000, reason="Disconnected by admin")
-                except Exception as e:
-                    logger.debug("Error cerrando WebSocket de usuario: %s", e)
-                await ws_manager.disconnect(connection, meta.get("channel"))
-                disconnected = True
+    for websocket_con, meta in list(ws_manager.connection_metadata.items()):
+        if meta.user_id == user_id:
+            try:
+                await websocket_con.close(
+                    code=1000, reason="Desconectado por administrador"
+                )
+            except Exception as e:
+                logger.debug("Error cerrando WebSocket de usuario: %s", e)
+            await ws_manager.disconnect(websocket_con, meta.channel)
+            disconnected = True
 
         if disconnected:
             return {
-                "status": "success",
                 "message": f"Usuario {user_id} desconectado",
-                "timestamp": utc_now().isoformat()
+                "timestamp": utc_now().isoformat(),
             }
-        else:
-            error_msg = ErrorMessageManager.get_error_message(
-                ErrorType.USER_NOT_FOUND,
-                f"Usuario {user_id} no encontrado"
-            )
-            raise HTTPException(status_code=404, detail=error_msg)
-            
-    except HTTPException:
-        raise
-    except Exception as e:
-        error_msg = ErrorMessageManager.get_error_message(
-            ErrorType.INTERNAL_ERROR,
-            str(e)
-        )
-        raise HTTPException(status_code=500, detail=error_msg)
 
-# ========== ENDPOINTS NUEVOS CORREGIDOS ==========
+    error_msg = ErrorMessageManager.get_error_message(
+        ErrorType.USER_NOT_FOUND,
+        f"Usuario {user_id} no encontrado o no conectado",
+    )
+    raise HTTPException(status_code=404, detail=error_msg)
 
-# 1. Gestión de Canales
+
 @websocket_router.get("/websocket/channels")
 async def list_active_channels():
-    """Listar todos los canales activos"""
+    """Listar todos los canales activos con sus conexiones."""
     try:
         channels = []
         for channel_name, connections in ws_manager.active_connections.items():
-            user_ids = {
-                meta.get("user_id")
-                for connection in connections
-                if (meta := ws_manager.connection_metadata.get(connection))
-                and meta.get("user_id")
-            }
+            user_ids = set()
+            for conn in connections:
+                if conn.user_id:
+                    user_ids.add(conn.user_id)
 
             channels.append({
                 "channel": channel_name,
                 "connections": len(connections),
-                "users_connected": len(user_ids)
+                "users_connected": len(user_ids),
+                "user_ids": list(user_ids),
             })
-        return {"channels": channels}
+
+        return {
+            "channels": channels,
+            "total_channels": len(channels),
+            "total_connections": sum(len(conns) for conns in ws_manager.active_connections.values()),
+        }
     except Exception as e:
-        error_msg = ErrorMessageManager.get_error_message(ErrorType.INTERNAL_ERROR, str(e))
+        logger.exception("Error obteniendo canales WebSocket")
+        error_msg = ErrorMessageManager.get_error_message(
+            ErrorType.INTERNAL_ERROR, "Error interno"
+        )
         raise HTTPException(status_code=500, detail=error_msg)
+
 
 @websocket_router.delete("/websocket/channels/{channel_name}")
 async def close_channel(
     channel_name: str,
-    background_tasks: BackgroundTasks,
-    admin: dict = Depends(require_roles("admin")),
+    current_user: dict = Depends(require_roles("admin")),
 ):
-    """Forzar cierre de un canal"""
+    """Forzar cierre de un canal WebSocket (solo administradores)."""
     try:
         if channel_name not in ws_manager.active_connections:
             raise HTTPException(status_code=404, detail="Canal no encontrado")
-        
+
         disconnected_count = 0
         connections = list(ws_manager.active_connections[channel_name])
 
         for connection in connections:
             try:
-                await connection.close(code=1000, reason="Channel closed by admin")
+                await connection.websocket.close(
+                    code=1000, reason="Canal cerrado por administrador"
+                )
                 disconnected_count += 1
             except Exception as e:
                 logger.debug("Error cerrando WebSocket del canal: %s", e)
-            await ws_manager.disconnect(connection, channel_name)
+            await ws_manager.disconnect(connection.websocket, channel_name)
 
         return {
             "message": f"Canal {channel_name} cerrado",
             "disconnected_users": disconnected_count,
-            "timestamp": utc_now().isoformat()
+            "timestamp": utc_now().isoformat(),
         }
+    except HTTPException:
+        raise
     except Exception as e:
-        error_msg = ErrorMessageManager.get_error_message(ErrorType.INTERNAL_ERROR, str(e))
+        logger.exception("Error cerrando canal WebSocket")
+        error_msg = ErrorMessageManager.get_error_message(
+            ErrorType.INTERNAL_ERROR, "Error interno"
+        )
         raise HTTPException(status_code=500, detail=error_msg)
 
-# 2. Monitoreo en Tiempo Real
+
 @websocket_router.get("/websocket/connections/live")
 async def live_connections():
-    """Conexiones en tiempo real (SSE)"""
+    """Conexiones WebSocket en tiempo real (SSE)."""
     async def event_generator():
         while True:
-            # Calcular stats manualmente
-            total_connections = sum(len(conns) for conns in ws_manager.active_connections.values())
+            total_connections = sum(
+                len(conns) for conns in ws_manager.active_connections.values()
+            )
             active_channels = len(ws_manager.active_connections)
-            
+
             yield f"data: {json.dumps({
                 'total_connections': total_connections,
                 'active_channels': active_channels,
-                'timestamp': utc_now().isoformat()
+                'timestamp': utc_now().isoformat(),
             })}\n\n"
             await asyncio.sleep(5)
-    
+
     return StreamingResponse(event_generator(), media_type="text/event-stream")
 
-# 3. Gestión de Usuarios Conectados
+
 @websocket_router.get("/websocket/users/connected")
 async def list_connected_users():
-    """Listar todos los usuarios conectados"""
+    """Listar todos los usuarios conectados vía WebSocket."""
     try:
         users = []
         for connection, meta in ws_manager.connection_metadata.items():
-            connected_at = meta.get("connected_at")
-            if meta.get("user_id") and connected_at:
+            if meta.user_id:
                 users.append({
-                    "user_id": meta["user_id"],
-                    "channel": meta.get("channel"),
-                    "connected_since": connected_at.isoformat(),
-                    "connection_duration": (utc_now() - connected_at).total_seconds(),
+                    "user_id": meta.user_id,
+                    "channel": meta.channel,
+                    "connected_since": meta.connected_at.isoformat(),
+                    "connection_duration": (
+                        utc_now() - meta.connected_at
+                    ).total_seconds(),
+                    "message_count": meta.message_count,
                 })
-        return {"connected_users": users, "total": len(users)}
+        return {
+            "connected_users": users,
+            "total": len(users),
+        }
     except Exception as e:
-        error_msg = ErrorMessageManager.get_error_message(ErrorType.INTERNAL_ERROR, str(e))
+        logger.exception("Error obteniendo usuarios conectados")
+        error_msg = ErrorMessageManager.get_error_message(
+            ErrorType.INTERNAL_ERROR, "Error interno"
+        )
         raise HTTPException(status_code=500, detail=error_msg)
 
+
 @websocket_router.get("/websocket/users/{user_id}/info")
-async def user_connection_info(user_id: str):
-    """Información detallada de usuario"""
+async def get_user_connection_info(
+    user_id: str,
+    current_user: dict = Depends(require_roles("admin")),
+):
+    """Obtener información de conexión de un usuario específico."""
     try:
         user_connections = []
-        for meta in ws_manager.connection_metadata.values():
-            if meta.get("user_id") == user_id:
-                connected_at = meta.get("connected_at") or utc_now()
+        for connection, meta in ws_manager.connection_metadata.items():
+            if meta.user_id == user_id:
                 user_connections.append({
-                    "channel": meta.get("channel"),
-                    "connected_since": connected_at.isoformat(),
-                    "duration_seconds": (utc_now() - connected_at).total_seconds(),
+                    "channel": meta.channel,
+                    "connected_at": meta.connected_at.isoformat(),
+                    "last_activity": meta.last_activity.isoformat(),
+                    "message_count": meta.message_count,
+                    "is_alive": meta.is_alive,
                 })
 
+        if not user_connections:
+            raise HTTPException(
+                status_code=404,
+                detail=f"No hay conexiones activas para el usuario {user_id}",
+            )
 
         return {
             "user_id": user_id,
-            "active_connections": len(user_connections),
             "connections": user_connections,
-            "is_online": len(user_connections) > 0
+            "total_connections": len(user_connections),
         }
+    except HTTPException:
+        raise
     except Exception as e:
-        error_msg = ErrorMessageManager.get_error_message(ErrorType.INTERNAL_ERROR, str(e))
+        logger.exception("Error obteniendo información de usuario WebSocket")
+        error_msg = ErrorMessageManager.get_error_message(
+            ErrorType.INTERNAL_ERROR, "Error interno"
+        )
         raise HTTPException(status_code=500, detail=error_msg)
 
-# 4. Mensajería Avanzada
-@websocket_router.post("/websocket/messages/bulk")
-async def bulk_messages(
-    messages: List[Dict[str, Any]],
-    background_tasks: BackgroundTasks,
-    admin: dict = Depends(require_roles("admin")),
-):
-    """Enviar mensajes masivos a múltiples usuarios"""
-    try:
-        sent_count = 0
-        failed_count = 0
-        
-        for message in messages:
-            try:
-                user_id = message.get("user_id")
-                message_data = message.get("data", {})
-                success = False
+# ========== ENDPOINTS ADICIONALES (compatibilidad panel frontend) ==========
 
-                for connection, meta in ws_manager.connection_metadata.items():
-                    if meta.get("user_id") == user_id:
-                        try:
-                            await connection.send_json(message_data)
-                            success = True
-                            break
-                        except Exception as e:
-                            logger.debug("Error enviando mensaje masivo: %s", e)
 
-                if success:
-                    sent_count += 1
-                else:
-                    failed_count += 1
-            except Exception as e:
-                logger.debug("Error procesando mensaje masivo: %s", e)
-                failed_count += 1
-        
-        return {
-            "sent": sent_count,
-            "failed": failed_count,
-            "total": len(messages),
-            "success_rate": (sent_count / len(messages)) * 100 if messages else 0
-        }
-    except Exception as e:
-        error_msg = ErrorMessageManager.get_error_message(ErrorType.INTERNAL_ERROR, str(e))
-        raise HTTPException(status_code=500, detail=error_msg)
-
-@websocket_router.post("/websocket/messages/scheduled")
-async def schedule_message(
-    message_data: Dict[str, Any],
-    background_tasks: BackgroundTasks,
-    schedule_time: datetime = Query(None),
-    admin: dict = Depends(require_roles("admin")),
-):
-    """Programar mensaje para envío futuro"""
-    try:
-        if not schedule_time:
-            schedule_time = utc_now() + timedelta(minutes=5)
-        
-        async def send_scheduled_message():
-            delay = (schedule_time - utc_now()).total_seconds()
-            if delay > 0:
-                await asyncio.sleep(delay)
-                channel = message_data.get("channel", "notifications")
-                message = message_data.get("message", {})
-                await ws_manager.broadcast(channel, message)
-        
-        background_tasks.add_task(send_scheduled_message)
-        
-        return {
-            "status": "scheduled",
-            "scheduled_time": schedule_time.isoformat(),
-            "message_id": str(uuid.uuid4()),
-            "current_time": utc_now().isoformat()
-        }
-    except Exception as e:
-        error_msg = ErrorMessageManager.get_error_message(ErrorType.INTERNAL_ERROR, str(e))
-        raise HTTPException(status_code=500, detail=error_msg)
-
-# 5. Analytics y Reportes
-@websocket_router.get("/websocket/analytics/usage")
-async def usage_analytics(
-    start_date: datetime = Query(None),
-    end_date: datetime = Query(None)
-):
-    """Analytics de uso del sistema WebSocket"""
-    try:
-        if not start_date:
-            start_date = utc_now() - timedelta(days=7)
-        if not end_date:
-            end_date = utc_now()
-        
-        return {
-            "period": {
-                "start": start_date.isoformat(),
-                "end": end_date.isoformat()
-            },
-            "peak_connections": 150,
-            "avg_daily_connections": 75,
-            "total_messages_sent": 1250,
-            "most_active_channel": "notifications",
-            "message_throughput_per_hour": 89,
-            "current_connections": sum(len(conns) for conns in ws_manager.active_connections.values())
-        }
-    except Exception as e:
-        error_msg = ErrorMessageManager.get_error_message(ErrorType.INTERNAL_ERROR, str(e))
-        raise HTTPException(status_code=500, detail=error_msg)
-
-@websocket_router.get("/websocket/analytics/performance")
-async def performance_metrics():
-    """Métricas de performance del sistema"""
-    try:
-        memory = psutil.virtual_memory()
-        cpu_percent = psutil.cpu_percent(interval=1)
-        
-        return {
-            "system": {
-                "cpu_usage_percent": cpu_percent,
-                "memory_usage_percent": memory.percent,
-                "memory_available_gb": round(memory.available / (1024**3), 2),
-                "uptime_seconds": time.time() - psutil.boot_time()
-            },
-            "websocket": {
-                "total_connections": sum(len(conns) for conns in ws_manager.active_connections.values()),
-                "active_channels": len(ws_manager.active_connections),
-                "connection_rate_per_minute": 0
-            },
-            "timestamp": utc_now().isoformat()
-        }
-    except Exception as e:
-        error_msg = ErrorMessageManager.get_error_message(ErrorType.INTERNAL_ERROR, str(e))
-        raise HTTPException(status_code=500, detail=error_msg)
-
-# 6. Sistema de Notificaciones
-@websocket_router.post("/websocket/notifications/system")
-async def system_notification(
-    notification: Dict[str, Any],
-    admin: dict = Depends(require_roles("admin")),
-):
-    """Enviar notificación del sistema a todos los usuarios"""
-    try:
-        system_message = {
-            "type": "system_notification",
-            "priority": notification.get("priority", "info"),
-            "title": notification.get("title", "System Notification"),
-            "message": notification.get("message", ""),
-            "timestamp": utc_now().isoformat(),
-            "notification_id": str(uuid.uuid4())
-        }
-        
-        sent_count = 0
-        for channel in ws_manager.active_connections.keys():
-            await ws_manager.broadcast(channel, system_message)
-            sent_count += len(ws_manager.active_connections[channel])
-        
-        return {
-            "sent_to": sent_count,
-            "notification_id": system_message["notification_id"],
-            "channels_affected": list(ws_manager.active_connections.keys())
-        }
-    except Exception as e:
-        error_msg = ErrorMessageManager.get_error_message(ErrorType.INTERNAL_ERROR, str(e))
-        raise HTTPException(status_code=500, detail=error_msg)
-
-# 7. Health Check Avanzado
-@websocket_router.get("/websocket/health/detailed")
-async def detailed_health_check():
-    """Health check detallado del sistema"""
+@websocket_router.get("/websocket/system/info")
+async def websocket_system_info():
+    """Información del sistema WebSocket para el panel de control."""
     try:
         total_connections = sum(len(conns) for conns in ws_manager.active_connections.values())
-        memory = psutil.virtual_memory()
-        cpu_percent = psutil.cpu_percent(interval=1)
-        
+        max_connections = int(getattr(ws_manager, "_max_connections", 1000))
+        uptime_s = max(0.0, time.monotonic() - _WS_PROCESS_START)
+        # uptime_percent best-effort: si el proceso está vivo, 100; degradar no medible aquí
         return {
-            "status": "healthy",
-            "components": {
-                "websocket_server": {
-                    "status": "online",
-                    "connections": total_connections,
-                    "channels": len(ws_manager.active_connections)
-                },
-                "memory": {
-                    "status": "ok" if memory.percent < 85 else "warning",
-                    "usage_percent": memory.percent,
-                    "available_mb": round(memory.available / (1024**2), 2)
-                },
-                "cpu": {
-                    "status": "ok" if cpu_percent < 80 else "warning",
-                    "usage_percent": cpu_percent
-                }
-            },
-            "timestamp": utc_now().isoformat(),
-            "uptime_seconds": time.time() - psutil.boot_time()
-        }
-    except Exception as e:
-        error_msg = ErrorMessageManager.get_error_message(ErrorType.INTERNAL_ERROR, str(e))
-        raise HTTPException(status_code=500, detail=error_msg)
-
-# 8. Backup y Restore
-@websocket_router.get("/websocket/backup/export")
-async def export_configuration(
-    admin: dict = Depends(require_roles("admin")),
-):
-    """Exportar configuración actual del WebSocket"""
-    try:
-        config = {
-            "active_connections_per_channel": {
-                channel: len(connections)
-                for channel, connections in ws_manager.active_connections.items()
-            },
-            "total_connections": sum(len(conns) for conns in ws_manager.active_connections.values()),
-            "active_channels": list(ws_manager.active_connections.keys()),
-            "exported_at": utc_now().isoformat(),
-            "version": "1.0"
-        }
-        return config
-    except Exception as e:
-        error_msg = ErrorMessageManager.get_error_message(ErrorType.INTERNAL_ERROR, str(e))
-        raise HTTPException(status_code=500, detail=error_msg)
-
-# 9. Rate Limiting Info
-@websocket_router.get("/websocket/rate-limiting/info")
-async def rate_limiting_info():
-    """Información sobre rate limiting"""
-    try:
-        return {
-            "rate_limits": {
-                "broadcast": "10/minute",
-                "send_to_user": "60/minute",
-                "connections": "1000/minute"
-            },
-            "current_usage": {
-                "broadcasts_today": 0,
-                "messages_sent": 0,
-                "connections_established": 0
-            },
-            "timestamp": utc_now().isoformat()
-        }
-    except Exception as e:
-        error_msg = ErrorMessageManager.get_error_message(ErrorType.INTERNAL_ERROR, str(e))
-        raise HTTPException(status_code=500, detail=error_msg)
-
-# 10. Información del Sistema
-@websocket_router.get("/websocket/system/info")
-async def system_info():
-    """Información detallada del sistema"""
-    try:
-        return {
-            "server": {
-                "start_time": utc_now().isoformat(),
-                "python_version": "3.8+",
-                "fastapi_version": "0.68.0+"
-            },
+            "server": {"python_version": platform.python_version()},
             "websocket": {
-                "max_connections": 10000,
-                "current_connections": sum(len(conns) for conns in ws_manager.active_connections.values()),
-                "message_queue_size": 0
+                "max_connections": max_connections,
+                "current_connections": total_connections,
             },
             "performance": {
-                "avg_response_time_ms": 15.2,
-                "error_rate_percent": 0.5,
-                "uptime_percent": 99.9
-            }
+                "avg_response_time_ms": None,
+                "error_rate_percent": None,
+                "uptime_percent": 100.0,
+                "uptime_seconds": round(uptime_s, 2),
+            },
         }
-    except Exception as e:
-        error_msg = ErrorMessageManager.get_error_message(ErrorType.INTERNAL_ERROR, str(e))
-        raise HTTPException(status_code=500, detail=error_msg)
+    except Exception:
+        logger.exception("Error obteniendo system info WebSocket")
+        raise HTTPException(status_code=500, detail="Error interno")
+
+
+@websocket_router.get("/websocket/analytics/usage")
+async def websocket_analytics_usage():
+    """Analíticas de uso WebSocket (best-effort, en memoria)."""
+    global _WS_PEAK_CONNECTIONS
+    try:
+        now = utc_now()
+        most_active = "N/A"
+        peak_channel = 0
+        total = 0
+        for ch, conns in ws_manager.active_connections.items():
+            n = len(conns)
+            total += n
+            if n >= peak_channel:
+                peak_channel = n
+                most_active = ch
+        if total > _WS_PEAK_CONNECTIONS:
+            _WS_PEAK_CONNECTIONS = total
+        return {
+            "period": {"start": now.isoformat(), "end": now.isoformat()},
+            "peak_connections": max(_WS_PEAK_CONNECTIONS, total),
+            "avg_daily_connections": total,
+            "total_messages_sent": sum(
+                getattr(meta, "message_count", 0)
+                for meta in ws_manager.connection_metadata.values()
+            ),
+            "most_active_channel": most_active,
+        }
+    except Exception:
+        logger.exception("Error obteniendo analytics WebSocket")
+        raise HTTPException(status_code=500, detail="Error interno")
+
+
+@websocket_router.get("/websocket/health/extended")
+async def websocket_health_extended():
+    """Health extendido para diagnóstico desde el panel."""
+    try:
+        total_connections = sum(len(conns) for conns in ws_manager.active_connections.values())
+        return {
+            "status": "ok",
+            "service": "websocket",
+            "timestamp": utc_now().isoformat(),
+            "connections": total_connections,
+            "channels": len(ws_manager.active_connections),
+        }
+    except Exception:
+        logger.exception("Error en health extended WebSocket")
+        raise HTTPException(status_code=500, detail="Error interno")
+
+
+@websocket_router.get("/websocket/backup/export")
+async def websocket_backup_export(admin: dict = Depends(require_roles("admin"))):
+    """Exporta snapshot de configuración/estado WebSocket."""
+    try:
+        stats = ws_manager.get_connection_stats()
+        payload = {
+            "exportado_en": utc_now().isoformat(),
+            "stats": stats,
+            "channels": list(ws_manager.active_connections.keys()),
+        }
+        filename = f"websocket-backup-{datetime.now(timezone.utc).strftime('%Y-%m-%d')}.json"
+        return JSONResponse(
+            content=payload,
+            headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+        )
+    except Exception:
+        logger.exception("Error exportando backup WebSocket")
+        raise HTTPException(status_code=500, detail="Error interno")
+
+
+@websocket_router.post("/websocket/notifications/system")
+async def websocket_system_notification(
+    payload: Dict[str, Any],
+    admin: dict = Depends(require_roles("admin")),
+):
+    """Envía una notificación del sistema por broadcast."""
+    try:
+        message = {
+            "type": "system_notification",
+            "title": payload.get("title", "Notificación del Sistema"),
+            "message": payload.get("message", ""),
+            "priority": payload.get("priority", "info"),
+            "timestamp": utc_now().isoformat(),
+            "id": str(uuid.uuid4()),
+        }
+        sent_count = 0
+        for channel in list(ws_manager.active_connections.keys()):
+            sent_count += await ws_manager.broadcast(channel, message)
+        return {
+            "status": "success",
+            "recipient_count": sent_count,
+            "timestamp": utc_now().isoformat(),
+        }
+    except Exception:
+        logger.exception("Error enviando notificación del sistema")
+        raise HTTPException(status_code=500, detail="Error interno")
+
+
+@websocket_router.post("/websocket/messages/scheduled")
+async def websocket_schedule_message(
+    payload: Dict[str, Any],
+    admin: dict = Depends(require_roles("admin")),
+):
+    """Programa un mensaje (en memoria + persistencia best-effort en dev)."""
+    try:
+        await _ensure_ws_tables()
+        schedule_time = payload.get("schedule_time")
+        target_channel = payload.get("channel", "notifications")
+        message = payload.get("message", {})
+        if not schedule_time:
+            raise HTTPException(status_code=400, detail="schedule_time es requerido")
+
+        try:
+            run_at = datetime.fromisoformat(str(schedule_time).replace("Z", "+00:00"))
+            if run_at.tzinfo is not None:
+                run_at = run_at.astimezone(timezone.utc).replace(tzinfo=None)
+        except Exception:
+            raise HTTPException(status_code=400, detail="schedule_time inválido")
+
+        delay = (run_at - utc_now()).total_seconds()
+        if delay < 0:
+            delay = 0
+
+        db_id = None
+        try:
+            from ...infrastructure.database.sqlserver_manager import sqlserver_manager
+            async with sqlserver_manager.get_connection() as conn:
+                row = await conn.fetchrow(
+                    """
+                    IF OBJECT_ID('dbo.ws_scheduled_messages', 'U') IS NOT NULL
+                    BEGIN
+                        INSERT INTO dbo.ws_scheduled_messages (channel, payload, schedule_time, status)
+                        OUTPUT INSERTED.id
+                        VALUES (:channel, :payload, :schedule_time, 'pending')
+                    END
+                    """,
+                    {
+                        "channel": str(target_channel),
+                        "payload": json.dumps(message if isinstance(message, dict) else {"content": str(message)}, ensure_ascii=False, default=str),
+                        "schedule_time": run_at,
+                    },
+                )
+                if row:
+                    db_id = row.get("id")
+        except Exception:
+            logger.exception("No se pudo persistir mensaje programado (best-effort)")
+
+        async def _deliver():
+            try:
+                await asyncio.sleep(delay)
+                out = {
+                    "type": "scheduled_message",
+                    **(message if isinstance(message, dict) else {"content": str(message)}),
+                    "scheduled_for": run_at.isoformat(),
+                    "delivered_at": utc_now().isoformat(),
+                }
+                await ws_manager.broadcast(str(target_channel), out)
+                if db_id is not None:
+                    try:
+                        from ...infrastructure.database.sqlserver_manager import sqlserver_manager
+                        async with sqlserver_manager.get_connection() as conn:
+                            await conn.execute(
+                                "UPDATE dbo.ws_scheduled_messages SET status='delivered', delivered_at=SYSDATETIME() WHERE id=:id",
+                                {"id": db_id},
+                            )
+                    except Exception:
+                        pass
+            except Exception:
+                logger.exception("Error entregando mensaje programado")
+
+        asyncio.create_task(_deliver())
+        return {
+            "status": "success",
+            "id": db_id,
+            "scheduled_for": run_at.isoformat(),
+            "channel": target_channel,
+            "timestamp": utc_now().isoformat(),
+        }
+    except HTTPException:
+        raise
+    except Exception:
+        logger.exception("Error programando mensaje WebSocket")
+        raise HTTPException(status_code=500, detail="Error interno")
+
+
+@websocket_router.get("/websocket/alert-rules")
+async def list_alert_rules(admin: dict = Depends(require_roles("admin"))):
+    await _ensure_ws_tables()
+    try:
+        from ...infrastructure.database.sqlserver_manager import sqlserver_manager
+        async with sqlserver_manager.get_connection() as conn:
+            rows = await conn.fetch("SELECT id, name, rule_type, threshold, channel, enabled, config, created_at FROM dbo.ws_alert_rules ORDER BY id DESC")
+        return {"rules": [{**r, "created_at": r.get("created_at").isoformat() if hasattr(r.get("created_at"), "isoformat") else r.get("created_at")} for r in rows]}
+    except Exception:
+        logger.exception("Error listando reglas WS")
+        raise HTTPException(status_code=500, detail="Error interno")
+
+
+@websocket_router.post("/websocket/alert-rules")
+async def create_alert_rule(payload: Dict[str, Any], admin: dict = Depends(require_roles("admin"))):
+    await _ensure_ws_tables()
+    name = str(payload.get("name", "")).strip()
+    rule_type = str(payload.get("rule_type", "stock_bajo")).strip()
+    if not name:
+        raise HTTPException(status_code=400, detail="name es requerido")
+    threshold = payload.get("threshold")
+    channel = str(payload.get("channel", "alertas")).strip() or "alertas"
+    enabled = bool(payload.get("enabled", True))
+    config = payload.get("config")
+    try:
+        from ...infrastructure.database.sqlserver_manager import sqlserver_manager
+        async with sqlserver_manager.get_connection() as conn:
+            row = await conn.fetchrow(
+                """
+                INSERT INTO dbo.ws_alert_rules (name, rule_type, threshold, channel, enabled, config)
+                OUTPUT INSERTED.id, INSERTED.name, INSERTED.rule_type, INSERTED.threshold, INSERTED.channel, INSERTED.enabled, INSERTED.config, INSERTED.created_at
+                VALUES (:name, :rule_type, :threshold, :channel, :enabled, :config)
+                """,
+                {"name": name, "rule_type": rule_type, "threshold": threshold, "channel": channel, "enabled": 1 if enabled else 0, "config": json.dumps(config, ensure_ascii=False, default=str) if config is not None else None},
+            )
+        return {"rule": {**row, "created_at": row.get("created_at").isoformat() if hasattr(row.get("created_at"), "isoformat") else row.get("created_at")}}
+    except Exception:
+        logger.exception("Error creando regla WS")
+        raise HTTPException(status_code=500, detail="Error interno")
+
+
+@websocket_router.delete("/websocket/alert-rules/{rule_id}")
+async def delete_alert_rule(rule_id: int, admin: dict = Depends(require_roles("admin"))):
+    await _ensure_ws_tables()
+    try:
+        from ...infrastructure.database.sqlserver_manager import sqlserver_manager
+        async with sqlserver_manager.get_connection() as conn:
+            await conn.execute("DELETE FROM dbo.ws_alert_rules WHERE id=:id", {"id": rule_id})
+        return {"status": "ok"}
+    except Exception:
+        logger.exception("Error eliminando regla WS")
+        raise HTTPException(status_code=500, detail="Error interno")
+
+
+@websocket_router.get("/websocket/events")
+async def websocket_events(limit: int = 50):
+    """Historial reciente de eventos WS (DB si disponible, fallback memoria)."""
+    try:
+        limit = max(1, min(limit, 200))
+        await _ensure_ws_tables()
+        try:
+            from ...infrastructure.database.sqlserver_manager import sqlserver_manager
+            async with sqlserver_manager.get_connection() as conn:
+                rows = await conn.fetch(
+                    """
+                    IF OBJECT_ID('dbo.ws_events', 'U') IS NOT NULL
+                        SELECT TOP (:limit) event_id, channel, event_type, payload, sent_count, created_at
+                        FROM dbo.ws_events ORDER BY id DESC
+                    ELSE
+                        SELECT TOP 0 NULL AS event_id, NULL AS channel, NULL AS event_type, NULL AS payload, NULL AS sent_count, NULL AS created_at
+                    """,
+                    {"limit": limit},
+                )
+            events = []
+            for r in rows:
+                payload = r.get("payload")
+                try:
+                    payload = json.loads(payload) if isinstance(payload, str) and payload else payload
+                except Exception:
+                    pass
+                events.append({
+                    "id": r.get("event_id"),
+                    "channel": r.get("channel"),
+                    "type": r.get("event_type"),
+                    "data": payload,
+                    "sent": r.get("sent_count"),
+                    "timestamp": r.get("created_at").isoformat() if hasattr(r.get("created_at"), "isoformat") else r.get("created_at"),
+                })
+            if events:
+                return {"events": events, "total": len(events), "source": "db"}
+        except Exception:
+            pass
+        mem = list(getattr(ws_manager, "event_history", []))[:limit]
+        return {"events": mem, "total": len(getattr(ws_manager, "event_history", [])), "source": "memory"}
+    except Exception:
+        logger.exception("Error obteniendo historial WS")
+        raise HTTPException(status_code=500, detail="Error interno")
