@@ -6,11 +6,16 @@ from typing import Optional
 import sqlalchemy as sa
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from ...core.config import settings
 from .db_sqlserver import BadAttemptModel, BlockedIPModel, async_session
 
-ATTEMPT_WINDOW = timedelta(minutes=30)
-ATTEMPT_THRESHOLD = 10
-BLOCK_DURATION = timedelta(hours=1)
+
+def _attempt_window() -> timedelta:
+    return timedelta(minutes=max(1, int(settings.SECURITY_WINDOW_MINUTES)))
+
+
+def _block_duration() -> timedelta:
+    return timedelta(minutes=max(1, int(settings.SECURITY_BLOCK_DURATION_MINUTES)))
 
 
 def _utcnow() -> datetime:
@@ -19,8 +24,9 @@ def _utcnow() -> datetime:
 
 class BadAttemptRepository:
     async def increment(self, ip: str, route: str) -> None:
-        """UPSERT atómico: evita perder incrementos bajo concurrencia."""
+        """UPSERT atomico: evita perder incrementos bajo concurrencia."""
         ahora = _utcnow()
+        window_minutes = max(1, int(settings.SECURITY_WINDOW_MINUTES))
         async with async_session() as session:
             await session.execute(
                 sa.text(
@@ -33,15 +39,15 @@ class BadAttemptRepository:
                             attempts = CASE WHEN t.window_expires_at < s.now THEN 1
                                             ELSE t.attempts + 1 END,
                             window_expires_at = CASE WHEN t.window_expires_at < s.now
-                                                     THEN DATEADD(MINUTE, 30, s.now)
+                                                     THEN DATEADD(MINUTE, :window_minutes, s.now)
                                                      ELSE t.window_expires_at END,
                             last_attempt = s.now
                     WHEN NOT MATCHED THEN
                         INSERT (ip, route, attempts, window_expires_at, last_attempt)
-                        VALUES (s.ip, s.route, 1, DATEADD(MINUTE, 30, s.now), s.now);
+                        VALUES (s.ip, s.route, 1, DATEADD(MINUTE, :window_minutes, s.now), s.now);
                     """
                 ),
-                {"ip": ip, "route": route, "now": ahora},
+                {"ip": ip, "route": route, "now": ahora, "window_minutes": window_minutes},
             )
             await session.commit()
 
@@ -49,6 +55,29 @@ class BadAttemptRepository:
         async with async_session() as session:
             attempt = await session.get(BadAttemptModel, {"ip": ip, "route": route})
             return attempt.attempts if attempt else 0
+
+    async def list_attempts(self, limit: int = 200):
+        async with async_session() as session:
+            res = await session.execute(
+                sa.text(
+                    """
+                    SELECT TOP (:limit) ip, route, attempts, window_expires_at, last_attempt
+                    FROM dbo.bad_attempts
+                    ORDER BY last_attempt DESC
+                    """
+                ),
+                {"limit": limit},
+            )
+            return [dict(r._mapping) for r in res.mappings()]
+
+    async def clear(self, ip: str | None = None) -> int:
+        async with async_session() as session:
+            if ip:
+                res = await session.execute(sa.text("DELETE FROM dbo.bad_attempts WHERE ip = :ip"), {"ip": ip})
+            else:
+                res = await session.execute(sa.text("DELETE FROM dbo.bad_attempts"))
+            await session.commit()
+            return int(res.rowcount or 0)
 
 
 class BlockedIPRepository:
@@ -62,7 +91,7 @@ class BlockedIPRepository:
                 session.add(
                     BlockedIPModel(
                         ip=ip,
-                        blocked_until=_utcnow() + BLOCK_DURATION,
+                        blocked_until=_utcnow() + _block_duration(),
                         reason="Superó límite de intentos",
                     )
                 )
@@ -72,6 +101,29 @@ class BlockedIPRepository:
         async with async_session() as session:
             blocked = await session.get(BlockedIPModel, ip)
             return bool(blocked and blocked.blocked_until and blocked.blocked_until > _utcnow())
+
+    async def list_blocked(self, limit: int = 200):
+        async with async_session() as session:
+            res = await session.execute(
+                sa.text(
+                    """
+                    SELECT TOP (:limit) ip, reason, blocked_until
+                    FROM dbo.blocked_ips
+                    ORDER BY blocked_until DESC
+                    """
+                ),
+                {"limit": limit},
+            )
+            return [dict(r._mapping) for r in res.mappings()]
+
+    async def unblock(self, ip: str) -> int:
+        async with async_session() as session:
+            res = await session.execute(
+                sa.text("DELETE FROM dbo.blocked_ips WHERE ip = :ip"),
+                {"ip": ip},
+            )
+            await session.commit()
+            return int(res.rowcount or 0)
 
 
 class LogRepository:
@@ -119,4 +171,4 @@ class LogRepository:
                 params["ip"] = ip
             sql += " ORDER BY created_at DESC"
             result = await session.execute(sa.text(sql), params)
-            return [dict(row._mapping) for row in result.mappings()]
+            return [dict(row) for row in result.mappings()]

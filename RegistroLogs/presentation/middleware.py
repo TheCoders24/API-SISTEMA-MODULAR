@@ -6,9 +6,9 @@ from fastapi import Request
 from fastapi.responses import JSONResponse
 from starlette.middleware.base import BaseHTTPMiddleware
 
+from ...core.config import settings
 from ..application.services import LogService, is_suspicious
 
-RUTAS_EXCLUIDAS = ("/auth/", "/api-keys/", "/ws/", "/metrics", "/health")
 CAMPOS_SENSIBLES = ("password", "refresh_token", "access_token", "X-API-KEY", "Authorization")
 
 
@@ -29,9 +29,13 @@ class LogSecurityMiddleware(BaseHTTPMiddleware):
         self.log_service = LogService()
 
     async def dispatch(self, request: Request, call_next):
+        if not settings.SECURITY_BLOCK_ENABLED:
+            return await call_next(request)
+
         ip = request.client.host if request.client else "unknown"
         ruta = str(request.url.path)
-        excluida: bool = any(ruta.startswith(p) for p in RUTAS_EXCLUIDAS)
+        excluidas = tuple(settings.SECURITY_EXCLUDED_PATHS or [])
+        excluida: bool = any(ruta.startswith(p) for p in excluidas)
 
         # TAREA 6: el rate limiter propio excluye /health, pero este middleware
         # bloqueaba por IP ANTES de mirar la ruta. Los monitoreos deben pasar

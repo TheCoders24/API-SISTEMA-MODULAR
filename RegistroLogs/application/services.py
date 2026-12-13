@@ -1,4 +1,5 @@
 from ..infrastructure.repositories import BadAttemptRepository, BlockedIPRepository, LogRepository
+from ...core.config import settings
 import re
 
 # Patrones con alta señal de inyección. Evitamos marcar palabras comunes
@@ -23,17 +24,31 @@ class LogService:
     async def register_attempt(
         self, ip: str, route: str, payload: str, motivo: str = "SQL Injection / XSS"
     ) -> None:
-        """Registra un intento y bloquea la IP tras 10 repeticiones.
-
-        `motivo` distingue un ataque real de un simple error HTTP: antes todo
-        se etiquetaba como "SQL Injection / XSS", generando falsos positivos.
-        """
+        """Registra un intento y bloquea la IP segun reglas configurables por entorno."""
+        max_attempts = max(1, int(settings.SECURITY_MAX_ATTEMPTS))
         await self.bad_attempt_repo.increment(ip, route)
         attempts = await self.bad_attempt_repo.get_attempts(ip, route)
-        if attempts >= 10:
+        if attempts >= max_attempts:
             await self.blocked_ip_repo.block(ip)
 
         await self.log_repo.save_suspicious(ip, route, payload, pattern=motivo)
 
     async def is_ip_blocked(self, ip: str) -> bool:
         return await self.blocked_ip_repo.is_blocked(ip)
+
+    async def list_blocked_ips(self, limit: int = 200):
+        return await self.blocked_ip_repo.list_blocked(limit=limit)
+
+    async def unblock_ip(self, ip: str) -> int:
+        removed = await self.blocked_ip_repo.unblock(ip)
+        await self.bad_attempt_repo.clear(ip)
+        return removed
+
+    async def list_bad_attempts(self, limit: int = 200):
+        return await self.bad_attempt_repo.list_attempts(limit=limit)
+
+    async def clear_bad_attempts(self, ip: str | None = None) -> int:
+        return await self.bad_attempt_repo.clear(ip)
+
+    async def list_suspicious_logs(self, ip: str | None = None, limit: int = 100):
+        return await self.log_repo.get_recent(ip=ip, limit=limit)
