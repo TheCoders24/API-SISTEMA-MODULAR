@@ -1,5 +1,5 @@
 from datetime import datetime, timedelta, timezone
-from typing import Optional, Annotated
+from typing import Annotated, Final, Literal, Optional
 
 import os
 import uuid
@@ -54,16 +54,61 @@ def _project_root() -> Path:
     return Path(__file__).resolve().parent.parent
 
 
-def _read_key(path_value: str) -> str:
-    path = Path(path_value)
-    if not path.is_absolute():
-        path = _project_root() / path
-    if not path.exists():
-        raise RuntimeError(
-            f"No se encontró la clave JWT en {path}. "
-            "Genera las claves con `python scripts/generate_jwt_keys.py`."
+_AuthKeyKind = Literal["private", "public"]
+
+_AUTH_UNAVAILABLE_DETAIL: Final[str] = (
+    "El servicio de autenticación no está disponible temporalmente. "
+    "Inténtalo de nuevo más tarde."
+)
+
+
+def _resolve_key_path(path_value: str) -> Path:
+    """Resuelve rutas relativas contra la raíz del proyecto."""
+    path = Path(path_value).expanduser()
+    return path if path.is_absolute() else _project_root() / path
+
+
+def _read_key(path_value: str, *, kind: _AuthKeyKind) -> str:
+    """Carga una clave PEM sin filtrar detalles internos al cliente.
+
+    El detalle (ruta, causa) se registra solo en el servidor. Al cliente se
+    le devuelve un 503 genérico y reintentable.
+    """
+    path = _resolve_key_path(path_value)
+
+    try:
+        pem = path.read_text(encoding="utf-8")
+    except FileNotFoundError:
+        logger.critical(
+            "JWT %s key not found at %s. Generate it with "
+            "`python scripts/generate_jwt_keys.py`.",
+            kind,
+            path,
         )
-    return path.read_text(encoding="utf-8")
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail=_AUTH_UNAVAILABLE_DETAIL,
+            headers={"Retry-After": "30"},
+        ) from None
+    except OSError:
+        logger.critical(
+            "Cannot read JWT %s key at %s", kind, path, exc_info=True
+        )
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail=_AUTH_UNAVAILABLE_DETAIL,
+            headers={"Retry-After": "30"},
+        ) from None
+
+    if not pem.lstrip().startswith("-----BEGIN"):
+        logger.critical("JWT %s key at %s is not a PEM file", kind, path)
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail=_AUTH_UNAVAILABLE_DETAIL,
+            headers={"Retry-After": "30"},
+        )
+
+    return pem
 
 
 def _is_asymmetric() -> bool:
@@ -72,12 +117,47 @@ def _is_asymmetric() -> bool:
 
 @lru_cache(maxsize=1)
 def get_private_key() -> str:
-    return _read_key(settings.JWT_PRIVATE_KEY_PATH)
+    return _read_key(settings.JWT_PRIVATE_KEY_PATH, kind="private")
 
 
 @lru_cache(maxsize=1)
 def get_public_key() -> str:
-    return _read_key(settings.JWT_PUBLIC_KEY_PATH)
+    return _read_key(settings.JWT_PUBLIC_KEY_PATH, kind="public")
+
+
+def validate_jwt_configuration() -> None:
+    """Falla al arrancar si el algoritmo o las claves no son coherentes.
+
+    Se invoca desde el ``lifespan`` para no servir tráfico con una
+    configuración JWT inválida. Los detalles quedan en los logs del servidor.
+    """
+    if not _is_asymmetric():
+        if len(settings.SECRET_KEY) < 32:
+            raise RuntimeError(
+                "SECRET_KEY debe tener al menos 32 caracteres para HS*"
+            )
+        return
+
+    private_path = _resolve_key_path(settings.JWT_PRIVATE_KEY_PATH)
+    public_path = _resolve_key_path(settings.JWT_PUBLIC_KEY_PATH)
+
+    for kind, path in (("private", private_path), ("public", public_path)):
+        if not path.is_file():
+            raise RuntimeError(
+                f"JWT {kind} key file is missing: {path}. "
+                "Run `python scripts/generate_jwt_keys.py`."
+            )
+
+    try:
+        private_key = serialization.load_pem_private_key(
+            private_path.read_bytes(), password=None
+        )
+        public_key = serialization.load_pem_public_key(public_path.read_bytes())
+    except (ValueError, TypeError) as exc:
+        raise RuntimeError("JWT key files are not valid PEM keys") from exc
+
+    if private_key.public_key().public_numbers() != public_key.public_numbers():
+        raise RuntimeError("La clave pública JWT no corresponde a la privada")
 
 
 def get_signing_key() -> str:

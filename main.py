@@ -26,6 +26,7 @@ from .database.base import Base  # noqa: F401 - mantiene el contrato del proyect
 from .database.session import async_session, engine
 
 from .RegistroLogs.presentation.middleware import LogSecurityMiddleware
+from .Login.auth import validate_jwt_configuration
 from .webSocket.application.message_worker import message_worker
 from .wiring import register_routers
 
@@ -125,6 +126,7 @@ async def lifespan(app: FastAPI):
     """Ciclo de vida: prepara BD, observabilidad y workers; los limpia al salir."""
     global _alert_task, _message_task
 
+    validate_jwt_configuration()
     await _esperar_base_de_datos()
 
     sqlserver_connection.initialize()
