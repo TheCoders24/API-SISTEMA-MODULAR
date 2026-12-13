@@ -28,6 +28,8 @@ from .webSocket.presentation.websocket.routes import router as websocket_router
 def register_routers(app: FastAPI) -> None:
     """Monta todos los routers con su autenticación correspondiente."""
     app.include_router(login_router)
+    # Alias versionado que consume el frontend: /api/v1/auth/login, etc.
+    app.include_router(login_router, prefix="/api/v1", include_in_schema=False)
 
     protegidos = [
         productos_router,
@@ -45,7 +47,7 @@ def register_routers(app: FastAPI) -> None:
     for router in protegidos:
         app.include_router(
             router,
-            prefix="/v1",
+            prefix="/api/v1",
             dependencies=[Depends(get_current_active_user)],
             include_in_schema=True,
         )
