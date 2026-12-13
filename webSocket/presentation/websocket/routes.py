@@ -118,7 +118,7 @@ def utc_now() -> datetime:
 
 # ========== ENDPOINTS WEBSOCKET ==========
 
-@websocket_router.websocket("/connect/{user_id}/{channel}")
+@websocket_router.websocket("/ws/connect/{user_id}/{channel}")
 async def websocket_endpoint(
     websocket: WebSocket,
     user_id: str,

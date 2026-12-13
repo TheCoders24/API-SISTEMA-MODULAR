@@ -66,7 +66,7 @@ class AuthMiddleware(BaseHTTPMiddleware):
     def __init__(self, app, db_session: AsyncSession, excluded_paths: list = None):
         super().__init__(app)
         self.db_session = db_session
-        self.excluded_paths = excluded_paths or ["/auth/login", "/auth/register"]
+        self.excluded_paths = excluded_paths or ["/api/v1/auth/login", "/api/v1/auth/register"]
 
     async def dispatch(self, request: Request, call_next):
         if any(request.url.path.startswith(path) for path in self.excluded_paths):

@@ -70,6 +70,24 @@ def limpiar_datos_prueba() -> None:
             cursor.execute(sql)
 
 
+def reset_rate_limiter() -> None:
+    """Vacía el rate limiter en memoria para aislar las pruebas.
+
+    El middleware usa ventanas por proceso; sin reiniciarlas, los registros
+    y logins de pruebas consecutivas agotan el tier ``auth`` (10/min).
+    """
+    from inventario.core.rate_limit import RateLimitMiddleware
+
+    pila = getattr(run.app, "middleware_stack", None)
+    visitados: set[int] = set()
+    while pila is not None and id(pila) not in visitados:
+        visitados.add(id(pila))
+        if isinstance(pila, RateLimitMiddleware):
+            pila._ventanas.clear()
+            return
+        pila = getattr(pila, "app", None)
+
+
 @pytest.fixture(scope="module")
 def client():
     limpiar_datos_prueba()
@@ -79,16 +97,18 @@ def client():
 
 @pytest.fixture(autouse=True)
 def limpiar_entre_pruebas():
+    reset_rate_limiter()
     limpiar_datos_prueba()
     yield
     limpiar_datos_prueba()
+    reset_rate_limiter()
 
 
 @pytest.fixture()
 def usuario(client: TestClient):
     email = f"user_{uuid.uuid4().hex[:10]}@pytest-example.com"
     response = client.post(
-        "/auth/register",
+        "/api/v1/auth/register",
         json={"nombre": "Usuario Test", "email": email, "password": "Password123!"},
     )
     assert response.status_code == 201, response.text
@@ -109,7 +129,7 @@ def admin_headers(client: TestClient):
 
     email = f"admin_{uuid.uuid4().hex[:10]}@pytest-example.com"
     respuesta = client.post(
-        "/auth/register",
+        "/api/v1/auth/register",
         json={"nombre": "Admin Test", "email": email, "password": "Password123!"},
     )
     assert respuesta.status_code == 201, respuesta.text
@@ -125,7 +145,7 @@ def admin_headers(client: TestClient):
         )
 
     login = client.post(
-        "/auth/login",
+        "/api/v1/auth/login",
         json={"email": email, "password": "Password123!"},
     )
     assert login.status_code == 200, login.text

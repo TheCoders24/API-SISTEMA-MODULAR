@@ -10,7 +10,7 @@
  * - Manejo de eventos del sistema (ventas, stock bajo, alertas)
  * 
  * Uso:
- *   const ws = new InventarioWebSocket('ws://localhost:8000/connect/1/ventas', 'TOKEN_JWT');
+ *   const ws = new InventarioWebSocket('ws://localhost:8000/api/v1/ws/connect/1/ventas', 'TOKEN_JWT');
  *   ws.connect();
  *   ws.on('venta_nueva', (data) => console.log('Nueva venta:', data));
  */

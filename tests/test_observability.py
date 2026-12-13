@@ -5,10 +5,10 @@ from fastapi.testclient import TestClient
 
 def test_listado_de_logs_con_filtros(client: TestClient, admin_headers):
     client.get("/health")  # generar tráfico (health está excluido de logs)
-    client.get("/productos/", headers=admin_headers)
+    client.get("/api/v1/productos/", headers=admin_headers)
 
     response = client.get(
-        "/admin/logs/",
+        "/api/v1/admin/logs/",
         params={"limit": 10, "category": "SYSTEM"},
         headers=admin_headers,
     )
@@ -20,10 +20,10 @@ def test_listado_de_logs_con_filtros(client: TestClient, admin_headers):
 
 def test_stats_y_alertas(client: TestClient, admin_headers):
     stats = client.get(
-        "/admin/logs/stats", params={"period": "24h", "group_by": "category"},
+        "/api/v1/admin/logs/stats", params={"period": "24h", "group_by": "category"},
         headers=admin_headers,
     )
     assert stats.status_code == 200, stats.text
 
-    alertas = client.get("/admin/logs/alerts", headers=admin_headers)
+    alertas = client.get("/api/v1/admin/logs/alerts", headers=admin_headers)
     assert alertas.status_code == 200, alertas.text

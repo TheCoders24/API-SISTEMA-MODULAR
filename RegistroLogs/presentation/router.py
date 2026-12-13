@@ -118,15 +118,15 @@ function esc(s){ return String(s??'').replace(/[&<>"']/g, c=>({'&':'&amp;','<':'
 async function loadAll(){
   $('status').textContent='Cargando...';
   try{
-    const [b,a,l] = await Promise.all([api('/seguridad/blocked-ips'), api('/seguridad/bad-attempts'), api('/seguridad/suspicious-logs?limit=100')]);
+    const [b,a,l] = await Promise.all([api('/api/v1/seguridad/blocked-ips'), api('/api/v1/seguridad/bad-attempts'), api('/api/v1/seguridad/suspicious-logs?limit=100')]);
     $('blocked').innerHTML = (b.items||[]).map(x=>`<tr><td>${esc(x.ip)}</td><td>${esc(x.reason)}</td><td>${esc(x.blocked_until)}</td></tr>`).join('') || '<tr><td colspan="3">Sin IPs bloqueadas</td></tr>';
     $('attempts').innerHTML = (a.items||[]).map(x=>`<tr><td>${esc(x.ip)}</td><td>${esc(x.route)}</td><td>${esc(x.attempts)}</td><td>${esc(x.window_expires_at)}</td><td>${esc(x.last_attempt)}</td></tr>`).join('') || '<tr><td colspan="5">Sin intentos</td></tr>';
     $('logs').innerHTML = (l.items||[]).map(x=>`<tr><td>${esc(x.created_at)}</td><td>${esc(x.ip)}</td><td>${esc(x.route)}</td><td>${esc(x.pattern)}</td><td><pre>${esc(x.payload_snippet)}</pre></td></tr>`).join('') || '<tr><td colspan="5">Sin logs</td></tr>';
     $('status').innerHTML = '<span class="ok">Datos cargados</span>';
   }catch(e){ $('status').innerHTML = '<span class="err">'+esc(e.message)+'</span>'; }
 }
-async function unblockIp(){ try{ await api('/seguridad/blocked-ips/'+encodeURIComponent($('unblockIp').value.trim()), {method:'DELETE'}); $('unblockIp').value=''; await loadAll(); }catch(e){ $('status').innerHTML='<span class="err">'+esc(e.message)+'</span>'; } }
-async function clearAttempts(){ try{ const ip=$('clearIp').value.trim(); await api('/seguridad/bad-attempts'+(ip?'?ip='+encodeURIComponent(ip):''), {method:'DELETE'}); await loadAll(); }catch(e){ $('status').innerHTML='<span class="err">'+esc(e.message)+'</span>'; } }
+async function unblockIp(){ try{ await api('/api/v1/seguridad/blocked-ips/'+encodeURIComponent($('unblockIp').value.trim()), {method:'DELETE'}); $('unblockIp').value=''; await loadAll(); }catch(e){ $('status').innerHTML='<span class="err">'+esc(e.message)+'</span>'; } }
+async function clearAttempts(){ try{ const ip=$('clearIp').value.trim(); await api('/api/v1/seguridad/bad-attempts'+(ip?'?ip='+encodeURIComponent(ip):''), {method:'DELETE'}); await loadAll(); }catch(e){ $('status').innerHTML='<span class="err">'+esc(e.message)+'</span>'; } }
 </script>
 </body>
 </html>

@@ -19,24 +19,24 @@ def test_crear_y_eliminar_venta_restaura_stock(client: TestClient, auth_headers)
     stock_inicial = _stock()
 
     response = client.post(
-        "/ventas/",
+        "/api/v1/ventas/",
         json={"detalles": [{"producto_id": 1, "cantidad": 1}], "usuario_id": None},
         headers=auth_headers,
     )
-    assert response.status_code == 200, response.text
+    assert response.status_code == 201, response.text
     venta_id = response.json()["venta_id"]
 
     assert _stock() == stock_inicial - 1
 
-    eliminar = client.delete(f"/ventas/{venta_id}", headers=auth_headers)
+    eliminar = client.delete(f"/api/v1/ventas/{venta_id}", headers=auth_headers)
     assert eliminar.status_code == 200, eliminar.text
     assert _stock() == stock_inicial
 
 
 def test_venta_con_stock_insuficiente(client: TestClient, auth_headers):
     response = client.post(
-        "/ventas/",
+        "/api/v1/ventas/",
         json={"detalles": [{"producto_id": 1, "cantidad": 999999}]},
         headers=auth_headers,
     )
-    assert response.status_code == 400
+    assert response.status_code == 422

@@ -28,7 +28,7 @@ EXCLUIDAS: frozenset[str] = frozenset(
 )
 
 # Límites por tier: (peticiones, ventana en segundos).
-LOGIN_LIMIT: tuple[int, int] = (5, 60)
+LOGIN_LIMIT: tuple[int, int] = (10, 60)
 LECTURA_LIMIT: tuple[int, int] = (120, 60)
 ESCRITURA_LIMIT: tuple[int, int] = (30, 60)
 
@@ -47,7 +47,7 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
 
         ip: str = request.client.host if request.client else "unknown"
 
-        if ruta in {"/auth/login", "/auth/register"}:
+        if ruta in {"/api/v1/auth/login", "/api/v1/auth/register"}:
             maximo, ventana = LOGIN_LIMIT
             tier = "auth"
         elif request.method in {"GET", "HEAD", "OPTIONS"}:

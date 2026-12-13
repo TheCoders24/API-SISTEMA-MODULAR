@@ -279,7 +279,7 @@
     <div class="card">
       <h3>??? Seguridad</h3>
       <div style="display:flex;gap:8px;margin-bottom:12px;flex-wrap:wrap;">
-        <a class="btn" href="/seguridad/panel" target="_blank" style="text-decoration:none;display:inline-block">Abrir panel</a>
+        <a class="btn" href="/api/v1/seguridad/panel" target="_blank" style="text-decoration:none;display:inline-block">Abrir panel</a>
         <button class="btn" onclick="loadSecurity()">Actualizar</button>
       </div>
       <div id="security-summary"><div class="empty">Pulsa Actualizar (requiere token admin)</div></div>
@@ -289,7 +289,7 @@
   <script src="websocket-client.js"></script>
   <script>
     // Configuración
-    const WS_URL = 'ws://localhost:8000/connect/usuario1/dashboard';
+    const WS_URL = 'ws://localhost:8000/api/v1/ws/connect/usuario1/dashboard';
     const WS_TOKEN = 'TU_TOKEN_JWT_AQUÍ'; // Reemplaza con tu token JWT
 
     const ws = new InventarioWebSocket(WS_URL, WS_TOKEN, {
@@ -416,8 +416,8 @@
       try {
         const headers = { 'Authorization': 'Bearer ' + (WS_TOKEN || '') };
         const [b, a] = await Promise.all([
-          fetch('/seguridad/blocked-ips', { headers }).then(r => r.json()),
-          fetch('/seguridad/bad-attempts', { headers }).then(r => r.json())
+          fetch('/api/v1/seguridad/blocked-ips', { headers }).then(r => r.json()),
+          fetch('/api/v1/seguridad/bad-attempts', { headers }).then(r => r.json())
         ]);
         el.innerHTML = '<div class="message-item"><div class="message-type">IPs bloqueadas</div><div class="message-content">' + ((b.items||[]).length) + '</div></div>'
           + '<div class="message-item"><div class="message-type">Intentos registrados</div><div class="message-content">' + ((a.items||[]).length) + '</div></div>';

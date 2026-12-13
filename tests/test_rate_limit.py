@@ -7,7 +7,7 @@ def test_login_se_bloquea_tras_diez_intentos(client: TestClient):
     codigos = []
     for _ in range(12):
         respuesta = client.post(
-            "/auth/login",
+            "/api/v1/auth/login",
             json={"email": "nadie@pytest-example.com", "password": "mala"},
         )
         codigos.append(respuesta.status_code)

@@ -163,7 +163,7 @@ Métricas Prometheus: <http://127.0.0.1:8000/metrics>
 
 ```powershell
 $reg = Invoke-RestMethod -Method Post `
-  -Uri "http://127.0.0.1:8000/auth/register" `
+  -Uri "http://127.0.0.1:8000/api/v1/auth/register" `
   -ContentType "application/json" `
   -Body '{"nombre":"Admin","email":"admin@ejemplo.com","password":"Password123!"}'
 
@@ -177,16 +177,16 @@ $headers = @{ Authorization = "Bearer $token" }
 
 ```powershell
 $login = Invoke-RestMethod -Method Post `
-  -Uri "http://127.0.0.1:8000/auth/login" `
+  -Uri "http://127.0.0.1:8000/api/v1/auth/login" `
   -ContentType "application/json" `
   -Body '{"email":"admin@ejemplo.com","password":"Password123!"}'
 
 $renovado = Invoke-RestMethod -Method Post `
-  -Uri "http://127.0.0.1:8000/auth/refresh" `
+  -Uri "http://127.0.0.1:8000/api/v1/auth/refresh" `
   -ContentType "application/json" `
   -Body "{`"refresh_token`":`"$refresh`"}"
 
-Invoke-RestMethod -Method Post -Uri "http://127.0.0.1:8000/auth/logout" -Headers $headers
+Invoke-RestMethod -Method Post -Uri "http://127.0.0.1:8000/api/v1/auth/logout" -Headers $headers
 ```
 
 El access token se envía en `Authorization: Bearer <token>`. Los tokens
@@ -195,7 +195,7 @@ revocados dejan de funcionar inmediatamente (se comprueba en SQL Server).
 ### Validar una API Key
 
 ```powershell
-Invoke-RestMethod -Uri "http://127.0.0.1:8000/api-keys/validate" `
+Invoke-RestMethod -Uri "http://127.0.0.1:8000/api/v1/api-keys/validate" `
   -Headers @{ "X-API-KEY" = $apiKey }
 ```
 
@@ -204,7 +204,8 @@ Invoke-RestMethod -Uri "http://127.0.0.1:8000/api-keys/validate" `
 ## 7. Dar permisos de administrador
 
 El registro asigna por defecto el rol `vendedor`. Para usar endpoints de
-administración (`/admin/logs`, `/monitoring`, administración de WebSocket):
+administración (`/api/v1/admin/logs`, `/api/v1/monitoring`, administración de
+WebSocket):
 
 ```sql
 USE [db_sistema_inventario];
@@ -225,23 +226,25 @@ Después **vuelve a hacer login**: los roles viajan dentro del JWT.
 |---|---|---|
 | GET | `/health`, `/health/live`, `/health/ready` | Estado de la API y de SQL Server |
 | GET | `/metrics` | Métricas Prometheus |
-| POST | `/auth/register`, `/auth/login` | Alta y login |
-| POST | `/auth/refresh`, `/auth/logout`, `/auth/logout-all` | Ciclo de vida del token |
-| GET/POST/PATCH/DELETE | `/productos/` | Catálogo (borrado lógico) |
-| GET/POST | `/categorias/`, `/proveedores/` | Categorías y proveedores |
-| POST | `/ventas/` | Venta atómica (stock + total) |
-| POST | `/ventas/{id}/anular` | Anula y repone stock |
-| GET/POST | `/inventario/movimientos` | Entradas/salidas de stock |
-| GET/POST | `/inventario/pedidos` | Pedidos a proveedores |
-| POST | `/inventario/pedidos/{id}/recepcionar` | Recibe pedido y suma stock |
-| GET | `/inventario/stock-bajo`, `/inventario/almacenes` | Alertas y almacenes |
-| GET | `/metricas/dashboard` | Dashboard real desde SQL |
-| GET | `/reportes/ventas/export`, `/reportes/ventas/pdf` | Export CSV/PDF |
-| GET | `/admin/logs/`, `/admin/logs/auditoria` | Logs y auditoría (admin) |
-| GET | `/monitoring/...` | Métricas de SQL Server (admin) |
-| WS | `/connect/{user_id}/{channel}?token=<JWT>` | Notificaciones en tiempo real |
+| POST | `/api/v1/auth/register`, `/api/v1/auth/login` | Alta y login |
+| POST | `/api/v1/auth/refresh`, `/api/v1/auth/logout`, `/api/v1/auth/logout-all` | Ciclo de vida del token |
+| GET/POST/PATCH/DELETE | `/api/v1/productos/` | Catálogo (borrado lógico) |
+| GET/POST | `/api/v1/categorias/`, `/api/v1/proveedores/` | Categorías y proveedores |
+| POST | `/api/v1/ventas/` | Venta atómica (stock + total) |
+| POST | `/api/v1/ventas/{id}/anular` | Anula y repone stock |
+| GET/POST | `/api/v1/inventario/movimientos` | Entradas/salidas de stock |
+| GET/POST | `/api/v1/inventario/pedidos` | Pedidos a proveedores |
+| POST | `/api/v1/inventario/pedidos/{id}/recepcionar` | Recibe pedido y suma stock |
+| GET | `/api/v1/inventario/stock-bajo`, `/api/v1/inventario/almacenes` | Alertas y almacenes |
+| GET | `/api/v1/metricas/dashboard` | Dashboard real desde SQL |
+| GET | `/api/v1/reportes/ventas/export`, `/api/v1/reportes/ventas/pdf` | Export CSV/PDF |
+| GET | `/api/v1/admin/logs/`, `/api/v1/admin/logs/auditoria` | Logs y auditoría (admin) |
+| GET | `/api/v1/monitoring/...` | Métricas de SQL Server (admin) |
+| WS | `/api/v1/ws/connect/{user_id}/{channel}?token=<JWT>` | Notificaciones en tiempo real |
 
-Todas las rutas de negocio también existen bajo el prefijo `/v1` (alias).
+`/api/v1` es el prefijo canónico y único para el negocio. Las rutas antiguas
+sin prefijo ya no existen (devuelven `404`). La infraestructura (`/health*`,
+`/metrics`, `/docs`, `/openapi.json`) queda fuera del versionado.
 
 ---
 

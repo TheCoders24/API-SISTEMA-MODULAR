@@ -80,7 +80,14 @@ class Settings(BaseSettings):
     SECURITY_MAX_ATTEMPTS: int = 10
     SECURITY_WINDOW_MINUTES: int = 30
     SECURITY_BLOCK_DURATION_MINUTES: int = 60
-    SECURITY_EXCLUDED_PATHS: List[str] = ["/auth/", "/api-keys/", "/ws/", "/metrics", "/health"]
+    SECURITY_EXCLUDED_PATHS: List[str] = [
+        "/api/v1/auth/",
+        "/api/v1/api-keys/",
+        "/api/v1/ws/",
+        "/api/v1/websocket/",
+        "/metrics",
+        "/health",
+    ]
 
     # ------------------------------------------------------------------- Cache
     CACHE_ENABLED: bool = False

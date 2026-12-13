@@ -8,14 +8,14 @@ from conftest import conexion_pyodbc
 
 
 def test_vendedor_puede_ver_stats_de_logs(client: TestClient, admin_headers):
-    response = client.get("/admin/logs/stats", headers=admin_headers)
+    response = client.get("/api/v1/admin/logs/stats", headers=admin_headers)
     assert response.status_code == 200, response.text
 
 
 def test_api_key_sin_scope_no_puede_crear_keys(client: TestClient, admin_headers, usuario):
     _, _, api_key, _ = usuario
     response = client.post(
-        "/api-keys/",
+        "/api/v1/api-keys/",
         headers={**admin_headers, "X-API-KEY": api_key},
         json={"user_id": "1"},
     )
@@ -38,7 +38,7 @@ def test_api_key_con_scope_puede_crear_keys(client: TestClient, admin_headers):
 
     try:
         response = client.post(
-            "/api-keys/",
+            "/api/v1/api-keys/",
             headers={**admin_headers, "X-API-KEY": clave},
             json={"user_id": "1", "permissions": ["default"]},
         )

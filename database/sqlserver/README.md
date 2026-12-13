@@ -105,18 +105,18 @@ DATABASE_URL = mssql+aioodbc://localhost:1433/db_sistema_inventario?driver=ODBC+
 - Los logs se escriben de forma asíncrona en `dbo.observability_logs` con
   `trace_id`, `user_id` verificado del JWT y duración de la petición.
 - Las API Keys se guardan hasheadas (SHA-256) en `dbo.api_keys`.
-- Rutas de logs: `GET /admin/logs/`, `GET /admin/logs/stats`, `GET /admin/logs/alerts`.
+- Rutas de logs: `GET /api/v1/admin/logs/`, `GET /api/v1/admin/logs/stats`, `GET /api/v1/admin/logs/alerts`.
 - `GET /metrics` (Prometheus), `/health/live` y `/health/ready` con `SELECT 1` real.
-- Alias versionados `/v1/...` para las rutas de negocio; cada uso de scopes de
-  API Key se registra en `dbo.api_key_usage`.
-- `POST /auth/refresh` rota el JWT y `POST /auth/logout` revoca el `jti` en
-  `dbo.token_revocations`; los tokens revocados dejan de funcionar.
+- Prefijo canónico `/api/v1` para todo el negocio (sin alias raíz); cada uso de
+  scopes de API Key se registra en `dbo.api_key_usage`.
+- `POST /api/v1/auth/refresh` rota el JWT y `POST /api/v1/auth/logout` revoca el
+  `jti` en `dbo.token_revocations`; los tokens revocados dejan de funcionar.
 - Rate limit de 10 intentos de login por IP y minuto en `dbo.rate_limits`.
 - Middleware de `RegistroLogs` bloquea IPs con 10 intentos sospechosos y guarda
   los payloads en `dbo.suspicious_logs`.
 - RBAC mínimo: todo usuario nuevo recibe el rol `vendedor`;
   `Roles_system/roles_system.py` expone `require_roles(...)` para endpoints
-  administrativos (`/api-keys/stats`, `/admin/logs/stats`).
+  administrativos (`/api/v1/api-keys/stats`, `/api/v1/admin/logs/stats`).
 - Un solo modelo ORM (`database/models.py`) con `database.base.Base`: se
   eliminaron los `declarative_base()` duplicados de cada módulo.
 

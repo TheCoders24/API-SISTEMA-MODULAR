@@ -3,12 +3,12 @@
 ```mermaid
 sequenceDiagram
     participant Cliente
-    participant Auth as Endpoint<br>/auth/login
+    participant Auth as Endpoint<br>/api/v1/auth/login
     participant DB as Base de Datos
     participant Token as Sistema JWT
-    participant Users as Endpoint<br>/auth/users
+    participant Users as Endpoint<br>/api/v1/auth/users
 
-    Cliente->>Auth: POST /auth/login<br>{email, password}
+    Cliente->>Auth: POST /api/v1/auth/login<br>{email, password}
     Auth->>DB: Consultar usuario por email
     DB-->>Auth: Datos usuario (id, nombre, email, password_hash)
     
@@ -20,7 +20,7 @@ sequenceDiagram
         Auth-->>Cliente: 401 Unauthorized
     end
 
-    Cliente->>Users: GET /auth/users<br>Authorization: Bearer <token>
+    Cliente->>Users: GET /api/v1/auth/users<br>Authorization: Bearer <token>
     Users->>Token: Verificar firma y expiración
     alt Token válido
         Token-->>Users: Payload decodificado
@@ -389,7 +389,7 @@ class Token(BaseModel):
 
 1. **Login:**
    ```http
-   POST /auth/login
+   POST /api/v1/auth/login
    Content-Type: application/json
    
    {
@@ -402,7 +402,7 @@ class Token(BaseModel):
 
 2. **Obtener usuario actual:**
    ```http
-   GET /auth/users
+   GET /api/v1/auth/users
    Authorization: Bearer token_jwt
    
    → Respuesta: {
@@ -419,7 +419,7 @@ class Token(BaseModel):
 
 ```bash
 # 1. Login para obtener token
-curl -X POST "http://localhost:8000/auth/login" \
+curl -X POST "http://localhost:8000/api/v1/auth/login" \
 -H "Content-Type: application/json" \
 -d '{"email":"test@example.com","password":"password123"}'
 
@@ -427,7 +427,7 @@ curl -X POST "http://localhost:8000/auth/login" \
 TOKEN=$(echo $RESPONSE | jq -r '.access_token')
 
 # 3. Acceder a endpoint protegido
-curl -X GET "http://localhost:8000/auth/users" \
+curl -X GET "http://localhost:8000/api/v1/auth/users" \
 -H "Authorization: Bearer $TOKEN"
 ```
 
