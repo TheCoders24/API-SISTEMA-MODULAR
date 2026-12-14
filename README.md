@@ -4,6 +4,9 @@ API REST (FastAPI) de inventario, ventas, usuarios y observabilidad.
 **Toda la persistencia está en una sola base de datos SQL Server** (`db_sistema_inventario`):
 no hay MongoDB ni PostgreSQL.
 
+Para el contexto completo de todos los cambios, ordenado por arquitectura hexagonal, consulta
+[`docs/ARQUITECTURA_HEXAGONAL_Y_CAMBIOS.md`](docs/ARQUITECTURA_HEXAGONAL_Y_CAMBIOS.md).
+
 ---
 
 ## 1. Requisitos previos
