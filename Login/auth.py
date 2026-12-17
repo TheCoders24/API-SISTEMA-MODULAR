@@ -1,26 +1,24 @@
-from datetime import datetime, timedelta, timezone
-from typing import Annotated, Final, Literal, Optional
-
-import os
-import uuid
+import base64
 import hashlib
 import logging
-import base64
+import os
+import uuid
+from datetime import datetime, timedelta, timezone
 from functools import lru_cache
 from pathlib import Path
+from typing import Annotated, Final, Literal, Optional
 
 import sqlalchemy as sa
-from sqlalchemy.ext.asyncio import AsyncSession
-
 from cryptography.hazmat.primitives import serialization
-from jose import JWTError, jwt
-from passlib.context import CryptContext
 from dotenv import load_dotenv
-
 from fastapi import Depends, HTTPException, status
 from fastapi.security import OAuth2PasswordBearer
+from jose import JOSEError, JWTError, jwt
+from passlib.context import CryptContext
 from pydantic import BaseModel, EmailStr
+from sqlalchemy.ext.asyncio import AsyncSession
 
+from ..core.config import settings
 from ..database.session import get_db
 
 # -------------------------------------------------
@@ -28,8 +26,6 @@ from ..database.session import get_db
 # -------------------------------------------------
 load_dotenv()
 logger = logging.getLogger(__name__)
-
-from ..core.config import settings
 
 ENV = settings.ENVIRONMENT.lower()
 
@@ -148,6 +144,14 @@ def validate_jwt_configuration() -> None:
                 "Run `python scripts/generate_jwt_keys.py`."
             )
 
+    for previous in _previous_public_key_paths():
+        try:
+            serialization.load_pem_public_key(previous.read_bytes())
+        except (OSError, ValueError) as exc:
+            raise RuntimeError(
+                f"La clave pública anterior no es un PEM válido: {previous}"
+            ) from exc
+
     try:
         private_key = serialization.load_pem_private_key(
             private_path.read_bytes(), password=None
@@ -166,8 +170,38 @@ def get_signing_key() -> str:
 
 
 def get_verification_key() -> str:
-    """Clave para verificar: pública en RS*, simétrica en HS*."""
+    """Clave actual para verificar: pública en RS*, simétrica en HS*."""
     return get_public_key() if _is_asymmetric() else get_secret_key()
+
+
+def _kid_for_public_key(public_pem: str) -> str:
+    digest = hashlib.sha256(public_pem.encode("utf-8")).digest()
+    return base64.urlsafe_b64encode(digest).decode().rstrip("=")[:16]
+
+
+def _previous_public_key_paths() -> list[Path]:
+    """Claves públicas anteriores para rotación sin cortar sesiones.
+
+    Convención: ``<stem>.previous.<kid>.pem`` junto a la clave pública actual
+    (por ejemplo ``keys/jwt_public.previous.ab12cd34ef56gh78.pem``).
+    """
+    if not _is_asymmetric():
+        return []
+    actual = _resolve_key_path(settings.JWT_PUBLIC_KEY_PATH)
+    if not actual.parent.is_dir():
+        return []
+    return sorted(actual.parent.glob(f"{actual.stem}.previous.*.pem"))
+
+
+def get_previous_public_keys() -> list[str]:
+    """Contenido PEM de las claves públicas anteriores (rotación)."""
+    claves: list[str] = []
+    for path in _previous_public_key_paths():
+        try:
+            claves.append(path.read_text(encoding="utf-8"))
+        except OSError:
+            logger.warning("No se pudo leer clave pública anterior: %s", path)
+    return claves
 
 
 def _b64url_uint(value: int) -> str:
@@ -180,28 +214,71 @@ def get_kid() -> str:
     """Identificador estable de la clave (para el `kid` del JWT y del JWKS)."""
     if not _is_asymmetric():
         return "hmac"
-    digest = hashlib.sha256(get_public_key().encode("utf-8")).digest()
-    return base64.urlsafe_b64encode(digest).decode().rstrip("=")[:16]
+    return _kid_for_public_key(get_public_key())
+
+
+def _jwks_entry(public_pem: str) -> dict:
+    public_key = serialization.load_pem_public_key(public_pem.encode("utf-8"))
+    numbers = public_key.public_numbers()
+    return {
+        "kty": "RSA",
+        "use": "sig",
+        "alg": ALGORITHM,
+        "kid": _kid_for_public_key(public_pem),
+        "n": _b64url_uint(numbers.n),
+        "e": _b64url_uint(numbers.e),
+    }
 
 
 def build_jwks() -> dict:
-    """Documento JWKS con la clave pública (no contiene secretos)."""
+    """Documento JWKS con la clave actual y las anteriores (rotación)."""
     if not _is_asymmetric():
         return {"keys": []}
-    public_key = serialization.load_pem_public_key(get_public_key().encode("utf-8"))
-    numbers = public_key.public_numbers()
-    return {
-        "keys": [
-            {
-                "kty": "RSA",
-                "use": "sig",
-                "alg": ALGORITHM,
-                "kid": get_kid(),
-                "n": _b64url_uint(numbers.n),
-                "e": _b64url_uint(numbers.e),
-            }
-        ]
-    }
+    entradas: list[dict] = []
+    vistos: set[str] = set()
+    for pem in [get_public_key(), *get_previous_public_keys()]:
+        entrada = _jwks_entry(pem)
+        if entrada["kid"] not in vistos:
+            vistos.add(entrada["kid"])
+            entradas.append(entrada)
+    return {"keys": entradas}
+
+
+def decode_jwt(token: str) -> dict:
+    """Valida firma/claims probando la clave actual y las anteriores (rotación)."""
+    if not _is_asymmetric():
+        return jwt.decode(
+            token,
+            get_secret_key(),
+            algorithms=[ALGORITHM],
+            audience=JWT_AUDIENCE,
+            issuer=JWT_ISSUER,
+        )
+
+    candidatos: list[tuple[str, str]] = [(get_kid(), get_public_key())]
+    candidatos.extend(
+        (_kid_for_public_key(pem), pem) for pem in get_previous_public_keys()
+    )
+    try:
+        kid_token = jwt.get_unverified_header(token).get("kid")
+    except JOSEError:
+        kid_token = None
+    if kid_token:
+        candidatos.sort(key=lambda par: par[0] != kid_token)
+
+    ultimo_error: JOSEError | None = None
+    for _, clave in candidatos:
+        try:
+            return jwt.decode(
+                token,
+                clave,
+                algorithms=[ALGORITHM],
+                audience=JWT_AUDIENCE,
+                issuer=JWT_ISSUER,
+            )
+        except JOSEError as exc:
+            ultimo_error = exc
+    raise JWTError("Token de acceso inválido o expirado") from ultimo_error
 
 
 # -------------------------------------------------
@@ -276,7 +353,7 @@ async def authenticate_user(
         user_dict.pop("password", None)
         return user_dict
 
-    except Exception as e:
+    except Exception:
         logger.error("Error en authenticate_user", exc_info=True)
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
@@ -363,13 +440,7 @@ async def get_current_user(
     db: Annotated[AsyncSession, Depends(get_db)],
 ) -> dict:
     try:
-        payload = jwt.decode(
-            token,
-            get_verification_key(),
-            algorithms=[ALGORITHM],
-            audience=JWT_AUDIENCE,
-            issuer=JWT_ISSUER
-        )
+        payload = decode_jwt(token)
 
         # El jti permite revocar tokens (logout / refresh) desde SQL Server.
         jti = payload.get("jti")

@@ -34,7 +34,6 @@ def test_usuario_actual(client: TestClient, auth_headers):
 
 def test_refresh_y_logout(client: TestClient, usuario):
     token, refresh, _, _ = usuario
-    headers = {"Authorization": f"Bearer {token}"}
 
     refresco = client.post("/api/v1/auth/refresh", json={"refresh_token": refresh})
     assert refresco.status_code == 200, refresco.text

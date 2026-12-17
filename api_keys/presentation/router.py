@@ -5,8 +5,8 @@ from typing import Dict, List
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Path, status
 
-from ...Roles_system.roles_system import require_roles, require_scopes
 from ...Login.auth import get_current_active_user
+from ...Roles_system.roles_system import require_roles, require_scopes
 from ..application.service import APIKeyService
 from ..domain.repository import APIKeyRepository
 from ..infrastructure.repository import SQLServerAPIKeyRepository
@@ -153,7 +153,3 @@ async def get_stats(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="No se pudieron obtener las estadísticas",
         )
-
-
-# Alias de compatibilidad para el router historical del proyecto.
-api_key_router = router

@@ -13,7 +13,6 @@ from ..api_keys.application.service import APIKeyService
 from ..api_keys.infrastructure.repository import SQLServerAPIKeyRepository
 from ..api_keys.presentation.schemas import APIKeyCreate
 from ..database.session import get_db
-from ..core.config import settings
 from ..Roles_system.roles_system import get_user_roles
 from .auth import (
     authenticate_user,

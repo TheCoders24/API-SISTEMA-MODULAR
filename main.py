@@ -12,23 +12,20 @@ import time
 from contextlib import asynccontextmanager
 
 import sqlalchemy as sa
+import uvicorn
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
-import uvicorn
 
 from .core.config import settings
 from .core.health import es_error_autenticacion, ping_database, uptime_seconds
-from .shared.presentation.exception_handlers import registrar_handlers
-from .shared.presentation.trace import nuevo_trace_id
-from .core.rate_limit import RateLimitMiddleware
+from .core.idempotency import IdempotencyMiddleware
 from .core.metrics import observe_request, prometheus_response
+from .core.rate_limit import RateLimitMiddleware
 from .database.base import Base  # noqa: F401 - mantiene el contrato del proyecto
 from .database.session import async_session, engine
-
-from .RegistroLogs.presentation.middleware import LogSecurityMiddleware
 from .Login.auth import validate_jwt_configuration
-from .webSocket.application.message_worker import message_worker
-from .wiring import register_routers
+from .observability_logs.application.alerts import SecurityAlertService
+from .observability_logs.application.service import ObservabilityLogService
 
 # Observabilidad (SQL Server)
 from .observability_logs.config import ObservabilityConfig
@@ -36,9 +33,12 @@ from .observability_logs.infrastructure.middleware import ObservabilityMiddlewar
 from .observability_logs.infrastructure.sqlserver.connection import sqlserver_connection
 from .observability_logs.infrastructure.sqlserver.repository import SQLServerLogRepository
 from .observability_logs.infrastructure.websocket import ws_publisher
-from .observability_logs.application.service import ObservabilityLogService
-from .observability_logs.application.alerts import SecurityAlertService
 from .observability_logs.presentation.router import set_repository as set_log_repository
+from .RegistroLogs.presentation.middleware import LogSecurityMiddleware
+from .shared.presentation.exception_handlers import registrar_handlers
+from .shared.presentation.trace import nuevo_trace_id
+from .webSocket.application.message_worker import message_worker
+from .wiring import register_routers
 
 logging.basicConfig(
     level=logging.DEBUG if settings.ENVIRONMENT == "development" else logging.INFO,
@@ -132,6 +132,15 @@ async def lifespan(app: FastAPI):
     sqlserver_connection.initialize()
     await sqlserver_connection.verify_connection()
 
+    try:
+        from .core.idempotency import asegurar_tabla_idempotencia
+
+        await asegurar_tabla_idempotencia()
+    except Exception:
+        logger.exception(
+            "No se pudo asegurar dbo.idempotency_keys al arrancar (no bloqueante)"
+        )
+
     config = ObservabilityConfig()
     # La limpieza es mantenimiento, no cruza el arranque si el procedure
     # todavÃ­a no existe: se registra y se continÃºa (robustez del lifespan).
@@ -187,6 +196,28 @@ async def lifespan(app: FastAPI):
 app = FastAPI(
     title="API Inventario - Sistema Modular",
     version="2.0.0",
+    description=(
+        "API de negocio del Sistema Modular (inventario, ventas, proveedores, "
+        "reportes, métricas, observabilidad y WebSocket). Todo el negocio vive "
+        "bajo el prefijo canónico `/api/v1`; la infraestructura (`/health*`, "
+        "`/metrics`, `/docs`) queda fuera del versionado. Errores en formato "
+        "RFC 7807 con `traceId` correlacionable con la cabecera `X-Request-ID`."
+    ),
+    openapi_tags=[
+        {"name": "auth", "description": "Autenticación RS256, refresh y logout"},
+        {"name": "API Keys", "description": "Gestión de claves de API con scopes"},
+        {"name": "ventas", "description": "Ventas, anulaciones y devoluciones"},
+        {"name": "inventario", "description": "Stock, movimientos, pedidos y clientes"},
+        {"name": "productos", "description": "Catálogo de productos"},
+        {"name": "categorias", "description": "Categorías de productos"},
+        {"name": "proveedores", "description": "Gestión de proveedores"},
+        {"name": "reportes", "description": "Reportes y exportaciones"},
+        {"name": "metricas", "description": "Métricas y dashboard"},
+        {"name": "observability", "description": "Logs y alertas de seguridad"},
+        {"name": "monitoring", "description": "Monitoreo de BD y conexiones"},
+        {"name": "websocket", "description": "WebSocket en tiempo real"},
+        {"name": "health", "description": "Salud y métricas Prometheus"},
+    ],
     debug=settings.DEBUG,
     lifespan=lifespan,
     redirect_slashes=False,  # TAREA 6: eliminar 307 innecesarios.
@@ -213,15 +244,18 @@ app.add_middleware(
 app.add_middleware(LogSecurityMiddleware)
 # TAREA 6: tiers de rate limiting (excluye /health, /docs, /openapi.json).
 app.add_middleware(RateLimitMiddleware)
+# Idempotencia para POST críticos con cabecera `Idempotency-Key`.
+app.add_middleware(IdempotencyMiddleware)
 
 
 @app.middleware("http")
 async def trace_logging(request: Request, call_next):
     """Correlaciona trazas y mide latencia de cada peticion."""
-    traza: str = nuevo_trace_id()
+    traza: str = nuevo_trace_id(request.headers.get("X-Request-ID"))
     logger.debug("[traceId=%s] %s %s", traza, request.method, request.url.path)
     inicio = time.perf_counter()
     response = await call_next(request)
+    response.headers["X-Request-ID"] = traza
     observe_request(request.method, response.status_code, time.perf_counter() - inicio)
     return response
 

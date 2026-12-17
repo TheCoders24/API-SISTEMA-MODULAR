@@ -59,6 +59,7 @@ def _problem(
     headers: Dict[str, str] | None = None,
 ) -> JSONResponse:
     """Construye la respuesta RFC 7807 estándar del proyecto."""
+    trace: str = trace_id_actual()
     cuerpo: Dict[str, Any] = {
         "type": f"{BASE_URL}/{code}",
         "title": title,
@@ -66,9 +67,10 @@ def _problem(
         "detail": detail,
         "instance": request.url.path,
         "timestamp": _timestamp(),
-        "traceId": trace_id_actual(),
+        "traceId": trace,
     }
-    return JSONResponse(status_code=status, content=cuerpo, headers=headers)
+    cabeceras: Dict[str, str] = {**(headers or {}), "X-Request-ID": trace}
+    return JSONResponse(status_code=status, content=cuerpo, headers=cabeceras)
 
 
 async def _handler_dominio(request: Request, exc: DominioError) -> JSONResponse:

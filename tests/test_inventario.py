@@ -1,8 +1,7 @@
 """Pruebas de movimientos de inventario y pedidos a proveedores."""
 
-from fastapi.testclient import TestClient
-
 from conftest import conexion_pyodbc
+from fastapi.testclient import TestClient
 
 
 def _stock(producto_id: int = 1) -> int:

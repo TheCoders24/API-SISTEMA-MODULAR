@@ -15,7 +15,7 @@ aioodbc==0.5.0
 pyodbc==5.1.0
 
 # Autenticación (una sola librería JWT: python-jose)
-python-jose[cryptography]==3.3.0
+python-jose[cryptography]==3.5.0
 passlib[bcrypt]==1.7.4
 bcrypt==4.0.1
 python-dotenv==1.0.1

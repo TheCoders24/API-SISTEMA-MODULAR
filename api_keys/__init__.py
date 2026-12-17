@@ -2,11 +2,10 @@
 
 from .application.service import APIKeyService
 from .infrastructure.repository import SQLServerAPIKeyRepository
-from .presentation.router import api_key_router, router
+from .presentation.router import router
 
 __all__ = [
     "APIKeyService",
     "SQLServerAPIKeyRepository",
     "router",
-    "api_key_router",
 ]

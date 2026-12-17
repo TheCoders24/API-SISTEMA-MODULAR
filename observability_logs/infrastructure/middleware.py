@@ -4,17 +4,14 @@ import time
 from typing import Optional
 
 from fastapi import Request
-from jose import jwt
 from starlette.middleware.base import BaseHTTPMiddleware
 
+# La verificación JWT (firma/audiencia/emisor) se centraliza en Login.auth.
+from ...Login.auth import decode_jwt
 from ..application.context import LogContext
 from ..application.factory import LogFactory
 from ..domain.enums import LogCategory, LogLevel
 from ..domain.value_objects import generate_trace_id
-
-# Constantes de autenticación: se reutilizan las de Login.auth para no
-# duplicarsecretos ni configuración (firma verificada con jose.jwt).
-from ...Login.auth import ALGORITHM, JWT_AUDIENCE, JWT_ISSUER, get_verification_key
 
 
 class ObservabilityMiddleware(BaseHTTPMiddleware):
@@ -129,13 +126,7 @@ class ObservabilityMiddleware(BaseHTTPMiddleware):
             if auth_header and auth_header.startswith("Bearer "):
                 token = auth_header.split(" ", 1)[1].strip()
                 if token:
-                    payload = jwt.decode(
-                        token,
-                        get_verification_key(),
-                        algorithms=[ALGORITHM],
-                        audience=JWT_AUDIENCE,
-                        issuer=JWT_ISSUER,
-                    )
+                    payload = decode_jwt(token)
         except Exception:
             payload = None
 

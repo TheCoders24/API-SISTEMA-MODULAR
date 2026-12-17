@@ -1,17 +1,21 @@
 import logging
+from datetime import date, datetime
+from typing import List
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.ext.asyncio import AsyncSession
-from typing import List, Optional
-from datetime import datetime, date
 
 from ...database.session import get_db
 from ...Login.auth import get_current_active_user
 from ...Roles_system.roles_system import require_roles
+from ..application.dto import CrearVentaDTO, EstadisticasResponseDTO, VentaResponseDTO
 from ..application.service import VentaService
-from ..application.dto import CrearVentaDTO, VentaResponseDTO, EstadisticasResponseDTO
-from ..infrastructure.repository import SQLVentaRepository, SQLProductoRepository
-from ..domain.exception import StockInsuficienteError, ProductoNoEncontradoError, VentaNoEncontradaError
+from ..domain.exception import (
+    ProductoNoEncontradoError,
+    StockInsuficienteError,
+)
+from ..infrastructure.repository import SQLProductoRepository, SQLVentaRepository
+
 try:  # importado como subpaquete del proyecto
     from ...shared.domain.exceptions import BusinessRuleError, EntityNotFoundError
 except ImportError:  # importado como paquete de primer nivel
@@ -28,16 +32,6 @@ async def get_venta_service(db: AsyncSession = Depends(get_db)) -> VentaService:
 
 # ========== RUTAS FIJAS PRIMERO ==========
 
-@router.get("/test-simple")
-async def test_simple():
-    """Endpoint simple sin base de datos"""
-    logger.debug("/ventas/test-simple llamado")
-    return {
-        "status": "ok",
-        "message": "Endpoint de ventas funcionando",
-        "timestamp": datetime.now().isoformat()
-    }
-
 @router.get("/estadisticas/totales", response_model=EstadisticasResponseDTO)
 async def obtener_estadisticas(
     venta_service: VentaService = Depends(get_venta_service)
@@ -47,7 +41,7 @@ async def obtener_estadisticas(
     """
     try:
         return await venta_service.obtener_estadisticas()
-    except Exception as e:
+    except Exception:
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="Error al obtener estadísticas"
@@ -65,9 +59,9 @@ async def ventas_por_fecha(  # CORRECCIÓN: Agregar async
     try:
         fecha_inicio_dt = datetime.combine(fecha_inicio, datetime.min.time())
         fecha_fin_dt = datetime.combine(fecha_fin, datetime.max.time())
-        
+
         return await venta_service.obtener_ventas_por_fecha(fecha_inicio_dt, fecha_fin_dt)  # CORRECCIÓN: Agregar await
-    except Exception as e:
+    except Exception:
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="Error al obtener ventas por fecha"
@@ -172,7 +166,7 @@ async def obtener_venta(  # CORRECCIÓN: Agregar async
         return venta
     except HTTPException:
         raise
-    except Exception as e:
+    except Exception:
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="Error al obtener venta"
@@ -193,12 +187,12 @@ async def eliminar_venta(
                 status_code=status.HTTP_404_NOT_FOUND,
                 detail=f"Venta con ID {venta_id} no encontrada"
             )
-        
+
         return {"message": "Venta eliminada exitosamente"}
-        
+
     except HTTPException:
         raise
-    except Exception as e:
+    except Exception:
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="Error al eliminar venta"

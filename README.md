@@ -303,6 +303,44 @@ productos/, categoria/, proveedores/, Ventas/, inventario/
 reportes/, metricas/
 observability_logs/     Logs SQL, alertas, WS de logs
 webSocket/, monitoring/ Tiempo real y DMVs
-tests/                  43 pruebas
+tests/                  Pruebas de integracion, auth, JWT, idempotencia y trazabilidad
 scripts/init_db.py      Creador de la base de datos
 ```
+
+---
+
+## 13. Operación y seguridad
+
+### Rotación de claves JWT
+
+```powershell
+.\.venv\Scripts\python.exe scripts\rotate_jwt_keys.py
+# reiniciar la API; el JWKS publica la clave nueva y la anterior durante la transición
+.\.venv\Scripts\python.exe scripts\rotate_jwt_keys.py --prune
+```
+
+Los tokens firmados con la clave anterior siguen validando hasta ejecutar
+`--prune` (hacerlo cuando haya expirado el tiempo máximo de vida de los tokens).
+
+### Rate limiting persistente
+
+Con `RATE_LIMIT_BACKEND=sql` los contadores se guardan en `dbo.rate_limits`
+(compartidos entre workers). Si SQL falla, se usa el respaldo en memoria.
+
+### Idempotencia de ventas y pedidos
+
+Los `POST /api/v1/ventas/` y `/api/v1/inventario/pedidos/` aceptan la cabecera
+opcional `Idempotency-Key`. Un reintento con la misma clave devuelve la respuesta
+guardada (`Idempotency-Replayed: true`) sin repetir la operación. Para persistirla
+en SQL Server, aplicar una vez `database/sqlserver/18_idempotency.sql`; si la
+tabla no existe, se usa un almacén en memoria por proceso.
+
+### Trazabilidad
+
+Todas las respuestas incluyen `X-Request-ID` (se reutiliza el recibido si es
+válido) y los errores RFC 7807 lo devuelven como `traceId`.
+
+### Calidad
+
+`.github/workflows/ci.yml` ejecuta Ruff y la suite de pruebas contra SQL Server.
+Herramientas locales: `pip install -r requirements-dev.txt`.

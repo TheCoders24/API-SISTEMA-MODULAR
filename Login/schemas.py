@@ -1,8 +1,8 @@
 # login/schemas.py
 
-from pydantic import BaseModel, EmailStr, Field, SecretStr
 from typing import Optional
 
+from pydantic import BaseModel, EmailStr, Field, SecretStr
 
 # ───────────────────────────────────────────────
 # API KEY (legacy: el paquete canónico es api_keys/)

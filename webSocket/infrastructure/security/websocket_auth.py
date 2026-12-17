@@ -6,21 +6,17 @@ Soporta autenticación por:
 """
 
 import logging
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timezone
 from typing import Optional, Tuple
 
-from fastapi import WebSocket, status
-from jose import JWTError, jwt
+from fastapi import WebSocket
+from jose import JWTError
 
 from ....Login.auth import (
-    ALGORITHM,
-    JWT_AUDIENCE,
-    JWT_ISSUER,
-    get_verification_key,
-    get_token_expiration_minutes,
+    decode_jwt,
     validate_token_payload,
 )
-from ...presentation.websocket.error_messages import ErrorMessageManager, ErrorType
+from ...presentation.websocket.error_messages import ErrorType
 from ..database.sqlserver_manager import sqlserver_manager
 
 logger = logging.getLogger(__name__)
@@ -33,13 +29,7 @@ def utc_now() -> datetime:
 class WebSocketAuthenticator:
     async def decode_token(self, token: str) -> dict:
         """Valida firma, emisor, audiencia y estructura del token de Login."""
-        payload = jwt.decode(
-            token,
-            get_verification_key(),
-            algorithms=[ALGORITHM],
-            audience=JWT_AUDIENCE,
-            issuer=JWT_ISSUER,
-        )
+        payload = decode_jwt(token)
         return await validate_token_payload(payload)
 
     async def extract_token_from_websocket(

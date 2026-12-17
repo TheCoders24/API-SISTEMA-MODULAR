@@ -1,17 +1,17 @@
-from fastapi import APIRouter, WebSocket, WebSocketDisconnect, Query
-from typing import Optional
 import asyncio
+from datetime import datetime, timezone
+from typing import Optional
 
 import sqlalchemy as sa
-from jose import JWTError, jwt
+from fastapi import APIRouter, Query, WebSocket, WebSocketDisconnect
+from jose import JWTError
 
-from ...Login.auth import ALGORITHM, JWT_AUDIENCE, JWT_ISSUER, get_verification_key
 from ...database.session import async_session
-from datetime import datetime, timezone
-# from infrastructure.websocket import WebSocketPublisher, SubscriptionType
-from ..infrastructure.websocket import SubscriptionType, ws_publisher
+from ...Login.auth import decode_jwt
 from ..infrastructure.sqlserver.repository import SQLServerLogRepository
 
+# from infrastructure.websocket import WebSocketPublisher, SubscriptionType
+from ..infrastructure.websocket import SubscriptionType, ws_publisher
 
 router = APIRouter(prefix="/ws", tags=["websocket"])
 publisher = ws_publisher
@@ -24,13 +24,7 @@ async def _autorizar_admin(websocket: WebSocket, token: Optional[str]) -> bool:
         await websocket.close(code=1008, reason="Token requerido")
         return False
     try:
-        payload = jwt.decode(
-            token,
-            get_verification_key(),
-            algorithms=[ALGORITHM],
-            audience=JWT_AUDIENCE,
-            issuer=JWT_ISSUER,
-        )
+        payload = decode_jwt(token)
     except JWTError:
         await websocket.close(code=1008, reason="Token inválido")
         return False
@@ -67,14 +61,14 @@ async def logs_websocket(
     except ValueError:
         await websocket.close(code=1008, reason=f"Invalid subscription type: {type}")
         return
-    
+
     try:
         await publisher.connect(websocket, sub_type, filter)
-        
+
         while True:
             # Mantener conexión viva
             await websocket.receive_text()
-            
+
     except WebSocketDisconnect:
         await publisher.disconnect(websocket)
 

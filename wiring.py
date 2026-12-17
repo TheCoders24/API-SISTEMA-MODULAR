@@ -8,7 +8,7 @@ from typing import Final
 
 from fastapi import Depends, FastAPI
 
-from .api_keys.presentation.router import api_key_router
+from .api_keys.presentation.router import router as api_key_router
 from .categoria.presentation.routes.categoria_router import categoria_router
 from .inventario.presentation.router import router as inventario_router
 from .Login.auth import get_current_active_user

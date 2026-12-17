@@ -1,5 +1,5 @@
 """Capa de presentación (HTTP) del módulo de API Keys."""
 
-from .router import api_key_router, router
+from .router import router
 
-__all__ = ["router", "api_key_router"]
+__all__ = ["router"]

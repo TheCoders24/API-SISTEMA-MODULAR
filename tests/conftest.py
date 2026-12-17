@@ -27,10 +27,23 @@ if str(ROOT) not in sys.path:
 
 import run  # noqa: E402
 
-DATABASE_URL = os.getenv("DATABASE_URL")
-if not DATABASE_URL:
-    raise RuntimeError("DATABASE_URL no configurada (variable de entorno obligatoria)")
 
+def _resolver_database_url() -> str:
+    """Prioriza ``DATABASE_URL``; si falta, la arma con las variables ``DB_*``.
+
+    La lógica vive en ``Settings.database_url`` (una sola fuente de verdad),
+    así las pruebas y la app usan exactamente la misma configuración.
+    """
+    directa = os.getenv("DATABASE_URL")
+    if directa:
+        return directa
+
+    from inventario.core.config import settings
+
+    return settings.database_url
+
+
+DATABASE_URL = _resolver_database_url()
 URL = make_url(DATABASE_URL)
 
 
@@ -53,6 +66,8 @@ def limpiar_datos_prueba() -> None:
         "DELETE FROM dbo.blocked_ips",
         "DELETE FROM dbo.token_revocations",
         "DELETE FROM dbo.rate_limits",
+        """IF OBJECT_ID('dbo.idempotency_keys', 'U') IS NOT NULL
+           DELETE FROM dbo.idempotency_keys""",
         "DELETE FROM dbo.observability_logs",
         "DELETE FROM dbo.security_alerts",
         "DELETE FROM dbo.detalle_pedidos_proveedores",

@@ -24,14 +24,10 @@ from enum import IntEnum
 from typing import Any, Optional
 
 from fastapi import WebSocket
-from jose import jwt
 
 from ...core.config import settings
 from ...Login.auth import (
-    ALGORITHM,
-    JWT_AUDIENCE,
-    JWT_ISSUER,
-    get_secret_key,
+    decode_jwt,
     validate_token_payload,
 )
 
@@ -168,13 +164,7 @@ async def websocket_auth(
         return None
 
     try:
-        payload = jwt.decode(
-            token,
-            get_secret_key(),
-            algorithms=[ALGORITHM],
-            audience=JWT_AUDIENCE,
-            issuer=JWT_ISSUER,
-        )
+        payload = decode_jwt(token)
         payload = await validate_token_payload(payload)
     except Exception as exc:  # noqa: BLE001 - se traduce a un close code
         logger.warning("JWT WebSocket inválido: %s", exc)

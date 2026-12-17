@@ -2,9 +2,8 @@
 
 import hashlib
 
-from fastapi.testclient import TestClient
-
 from conftest import conexion_pyodbc
+from fastapi.testclient import TestClient
 
 
 def test_vendedor_puede_ver_stats_de_logs(client: TestClient, admin_headers):
